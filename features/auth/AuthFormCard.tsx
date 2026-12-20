@@ -4,7 +4,7 @@ import { useState, useTransition } from "react";
 import Image from "next/image";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { AlertCircle, Eye, EyeOff, Loader2 } from "lucide-react";
+import { AlertCircle, CheckCircle2, Eye, EyeOff, Loader2 } from "lucide-react";
 import { signInAction, signUpAction } from "@/features/auth/actions";
 
 type AuthFormCardProps = {
@@ -20,6 +20,7 @@ export function AuthFormCard({ mode }: AuthFormCardProps) {
   const [showPassword, setShowPassword] = useState(false);
   const [showConfirmPassword, setShowConfirmPassword] = useState(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
+  const [successNotice, setSuccessNotice] = useState<string | null>(null);
   const [isPending, startTransition] = useTransition();
 
   function handleAction(formData: FormData) {
@@ -48,9 +49,53 @@ export function AuthFormCard({ mode }: AuthFormCardProps) {
         return;
       }
 
+      if (isSignUp && result.data.redirectTo === "/auth/sign-in") {
+        setSuccessNotice(result.message);
+        return;
+      }
+
       router.replace(result.data.redirectTo);
       router.refresh();
     });
+  }
+
+  if (successNotice) {
+    return (
+      <section className="rounded-2xl border border-slate-200 bg-white p-6 shadow-sm sm:p-8">
+        <div className="flex flex-col items-center text-center">
+          <div className="inline-flex h-16 w-16 items-center justify-center rounded-2xl border border-slate-200/80 bg-slate-50 p-2">
+            <Image
+              src="/assets/logo/kdkmp.png"
+              alt="Logo KDKMP"
+              width={64}
+              height={64}
+              className="h-12 w-12 object-contain"
+              priority
+            />
+          </div>
+          <div className="mt-5 inline-flex h-11 w-11 items-center justify-center rounded-full bg-emerald-50 text-emerald-600">
+            <CheckCircle2 className="h-6 w-6" aria-hidden="true" />
+          </div>
+          <h1 className="mt-3 text-2xl font-bold tracking-tight text-slate-900">
+            Periksa Email Anda
+          </h1>
+          <p
+            role="status"
+            aria-live="polite"
+            className="mt-2 text-sm leading-relaxed text-slate-600"
+          >
+            {successNotice}
+          </p>
+        </div>
+
+        <Link
+          href="/auth/sign-in"
+          className="mt-6 inline-flex h-12 w-full items-center justify-center rounded-xl bg-brand px-4 text-sm font-semibold text-brand-foreground transition-colors hover:bg-brand-hover focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand"
+        >
+          Ke Halaman Masuk
+        </Link>
+      </section>
+    );
   }
 
   return (

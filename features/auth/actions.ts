@@ -1,5 +1,6 @@
 "use server";
 
+import { cookies } from "next/headers";
 import {
   getResolvedAuthState,
   resolveAuthStateForSessionUser,
@@ -182,6 +183,33 @@ function mapSignOutError(error: NeonAuthErrorLike): string {
   }
 
   return "Gagal keluar dari akun. Silakan coba beberapa saat lagi.";
+}
+
+const NEON_AUTH_SESSION_COOKIE_NAMES = [
+  "__Secure-neon-auth.session_token",
+  "__Secure-neon-auth.local.session_data",
+  "__Secure-neon-auth.session_challenge",
+] as const;
+
+async function clearNeonAuthCookies(): Promise<void> {
+  const cookieStore = await cookies();
+  const namesToClear = new Set<string>(NEON_AUTH_SESSION_COOKIE_NAMES);
+  for (const cookie of cookieStore.getAll()) {
+    if (cookie.name.startsWith("__Secure-neon-auth")) {
+      namesToClear.add(cookie.name);
+    }
+  }
+  for (const name of namesToClear) {
+    cookieStore.set({
+      name,
+      value: "",
+      path: "/",
+      maxAge: 0,
+      httpOnly: true,
+      sameSite: "lax",
+      secure: true,
+    });
+  }
 }
 
 /**
@@ -418,6 +446,7 @@ export async function signOutAction(): Promise<ActionResult<null>> {
         code === "session_not_found" ||
         code === "bad_jwt"
       ) {
+        await clearNeonAuthCookies();
         return {
           success: true,
           message: "Anda telah keluar.",
