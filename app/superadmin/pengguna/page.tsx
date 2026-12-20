@@ -101,7 +101,7 @@ async function SuperadminUsersContent() {
         .where(eq(userProfiles.globalRole, "USER"))
         .orderBy(
           asc(koperasis.name),
-          desc(koperasiMemberships.status),
+          asc(koperasiMemberships.status),
           asc(userProfiles.fullName),
           asc(userProfiles.email),
         ),

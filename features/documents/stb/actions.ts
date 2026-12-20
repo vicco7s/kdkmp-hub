@@ -10,6 +10,7 @@ import { type ActionResult, isValidUuid } from "@/lib/format";
 import {
   escapeLikePattern,
   mapRowToStbDocument,
+  MAX_STB_ITEMS,
   sanitizeStbSearchQuery,
   validateStbPayload,
 } from "./helpers";
@@ -20,6 +21,7 @@ import type {
 } from "./types";
 
 const MAX_STB_LIST_LIMIT = 50;
+const MAX_STB_ITEMS_JSON_LENGTH = 100_000;
 const MIN_VOID_REASON_LENGTH = 3;
 const MAX_VOID_REASON_LENGTH = 500;
 
@@ -31,6 +33,13 @@ function readFormString(formData: FormData, key: string): string {
 function parseItemsFromFormData(
   rawJson: string,
 ): { ok: true; items: StbPayloadItemInput[] } | { ok: false; message: string } {
+  if (rawJson.length > MAX_STB_ITEMS_JSON_LENGTH) {
+    return {
+      ok: false,
+      message: "Data daftar barang terlalu besar.",
+    };
+  }
+
   if (!rawJson.trim()) {
     return { ok: false, message: "Tambahkan minimal 1 baris barang." };
   }
@@ -44,6 +53,13 @@ function parseItemsFromFormData(
 
   if (!Array.isArray(parsed)) {
     return { ok: false, message: "Format daftar barang tidak valid." };
+  }
+
+  if (parsed.length > MAX_STB_ITEMS) {
+    return {
+      ok: false,
+      message: `Maksimal ${MAX_STB_ITEMS} baris barang dalam satu STB.`,
+    };
   }
 
   const items: StbPayloadItemInput[] = parsed.map((entry) => {

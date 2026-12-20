@@ -806,9 +806,17 @@ export function UserManagerPanel({
                           <div className="flex flex-wrap items-center justify-end gap-1.5">
                             <button
                               type="button"
-                              disabled={isStatusBusy}
+                              disabled={
+                                isStatusBusy ||
+                                (item.status !== "ACTIVE" && !item.userIsActive)
+                              }
+                              title={
+                                item.status !== "ACTIVE" && !item.userIsActive
+                                  ? "Buka blokir akun terlebih dahulu sebelum mengaktifkan keanggotaan."
+                                  : undefined
+                              }
                               onClick={() => handleToggleMembershipStatus(item)}
-                              className={`inline-flex h-9 items-center gap-1 rounded-lg border px-2.5 text-xs font-semibold transition-colors disabled:opacity-60 ${
+                              className={`inline-flex h-9 items-center gap-1 rounded-lg border px-2.5 text-xs font-semibold transition-colors disabled:cursor-not-allowed disabled:opacity-60 ${
                                 item.status === "ACTIVE"
                                   ? "border-amber-200 bg-amber-50 text-amber-900 hover:bg-amber-100"
                                   : "border-emerald-200 bg-emerald-50 text-emerald-900 hover:bg-emerald-100"
@@ -829,9 +837,14 @@ export function UserManagerPanel({
 
                             <button
                               type="button"
+                              disabled={!item.userIsActive}
                               onClick={() => openTransferModal(item)}
-                              title="Pindah KDKMP"
-                              className="inline-flex h-9 items-center gap-1 rounded-lg border border-slate-300 bg-white px-2.5 text-xs font-semibold text-slate-700 hover:bg-slate-50"
+                              title={
+                                !item.userIsActive
+                                  ? "Buka blokir akun terlebih dahulu sebelum memindahkan ke KDKMP lain."
+                                  : "Pindah KDKMP"
+                              }
+                              className="inline-flex h-9 items-center gap-1 rounded-lg border border-slate-300 bg-white px-2.5 text-xs font-semibold text-slate-700 hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-50"
                             >
                               <ArrowLeftRight
                                 aria-hidden="true"
@@ -965,9 +978,17 @@ export function UserManagerPanel({
                     <div className="grid grid-cols-2 gap-2">
                       <button
                         type="button"
-                        disabled={isStatusBusy}
+                        disabled={
+                          isStatusBusy ||
+                          (item.status !== "ACTIVE" && !item.userIsActive)
+                        }
+                        title={
+                          item.status !== "ACTIVE" && !item.userIsActive
+                            ? "Buka blokir akun terlebih dahulu sebelum mengaktifkan keanggotaan."
+                            : undefined
+                        }
                         onClick={() => handleToggleMembershipStatus(item)}
-                        className={`inline-flex h-11 items-center justify-center gap-1 rounded-xl border px-3 text-xs font-semibold ${
+                        className={`inline-flex h-11 items-center justify-center gap-1 rounded-xl border px-3 text-xs font-semibold disabled:cursor-not-allowed disabled:opacity-50 ${
                           item.status === "ACTIVE"
                             ? "border-amber-200 bg-amber-50 text-amber-900"
                             : "border-emerald-200 bg-emerald-50 text-emerald-900"
@@ -978,8 +999,14 @@ export function UserManagerPanel({
 
                       <button
                         type="button"
+                        disabled={!item.userIsActive}
+                        title={
+                          !item.userIsActive
+                            ? "Buka blokir akun terlebih dahulu sebelum memindahkan ke KDKMP lain."
+                            : "Pindah KDKMP"
+                        }
                         onClick={() => openTransferModal(item)}
-                        className="inline-flex h-11 items-center justify-center gap-1 rounded-xl border border-slate-300 bg-white px-3 text-xs font-semibold text-slate-700"
+                        className="inline-flex h-11 items-center justify-center gap-1 rounded-xl border border-slate-300 bg-white px-3 text-xs font-semibold text-slate-700 disabled:cursor-not-allowed disabled:opacity-50"
                       >
                         <ArrowLeftRight
                           aria-hidden="true"

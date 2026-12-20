@@ -270,6 +270,7 @@ export async function signInAction(
   try {
     const resolved = await resolveAuthStateForSessionUser(sessionUser);
     if (!resolved) {
+      await clearNeonAuthCookies();
       return {
         success: false,
         message:
@@ -285,6 +286,7 @@ export async function signInAction(
       data: { redirectTo },
     };
   } catch {
+    await clearNeonAuthCookies();
     return {
       success: false,
       message:
@@ -402,6 +404,7 @@ export async function signUpAction(
   try {
     const resolved = await resolveAuthStateForSessionUser(sessionUser);
     if (!resolved) {
+      await clearNeonAuthCookies();
       return {
         success: false,
         message:
@@ -422,6 +425,7 @@ export async function signUpAction(
       data: { redirectTo },
     };
   } catch {
+    await clearNeonAuthCookies();
     return {
       success: false,
       message:
@@ -568,7 +572,7 @@ export async function changePasswordAction(
     return {
       success: true,
       message:
-        "Password berhasil diperbarui. Sesi di perangkat lain telah dikeluarkan.",
+        "Password berhasil diperbarui. Sesi di perangkat lain dikeluarkan (berlaku penuh maks. 1 menit).",
       data: null,
     };
   } catch {

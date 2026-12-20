@@ -1094,6 +1094,7 @@ export async function toggleMembershipStatusAction(
           userId: userProfiles.userId,
           email: userProfiles.email,
           globalRole: userProfiles.globalRole,
+          isActive: userProfiles.isActive,
         })
         .from(userProfiles)
         .where(eq(userProfiles.userId, target.userId))
@@ -1101,6 +1102,11 @@ export async function toggleMembershipStatusAction(
 
       if (!lockedUser || lockedUser.globalRole === "SUPERADMIN") {
         throw new ActionTxError("Keanggotaan ini tidak dapat diubah.");
+      }
+      if (statusRaw === "ACTIVE" && !lockedUser.isActive) {
+        throw new ActionTxError(
+          "Pengguna sedang diblokir global. Buka blokir akun terlebih dahulu sebelum mengaktifkan keanggotaan.",
+        );
       }
 
       // Lock 2: koperasis FOR SHARE.
@@ -1241,6 +1247,7 @@ export async function transferUserKoperasiAction(
           userId: userProfiles.userId,
           email: userProfiles.email,
           globalRole: userProfiles.globalRole,
+          isActive: userProfiles.isActive,
         })
         .from(userProfiles)
         .where(eq(userProfiles.userId, userId))
@@ -1252,6 +1259,11 @@ export async function transferUserKoperasiAction(
       if (lockedUser.globalRole === "SUPERADMIN") {
         throw new ActionTxError(
           "Akun Superadmin tidak dapat dipindahkan ke KDKMP.",
+        );
+      }
+      if (!lockedUser.isActive) {
+        throw new ActionTxError(
+          "Pengguna sedang diblokir global. Buka blokir akun terlebih dahulu sebelum memindahkan ke KDKMP lain.",
         );
       }
 
@@ -1476,7 +1488,7 @@ export async function resetUserPasswordAction(
   return {
     success: true,
     message: sessionsRevoked
-      ? "Password berhasil direset dan seluruh sesi lama pengguna telah dikeluarkan."
+      ? "Password berhasil direset dan sesi aktif dikeluarkan (berlaku penuh maks. 1 menit)."
       : "Password berhasil direset.",
     data: null,
   };

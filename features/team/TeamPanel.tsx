@@ -92,16 +92,23 @@ export function TeamPanel({
 
     setBusyKey("invite:submit");
     startTransition(async () => {
-      const result = await invitePegawaiAction(formData);
-      setBusyKey(null);
-      if (!result.success) {
-        setInviteError(result.message);
-        return;
+      try {
+        const result = await invitePegawaiAction(formData);
+        if (!result.success) {
+          setInviteError(result.message);
+          return;
+        }
+        setIsInviteOpen(false);
+        setInviteEmail("");
+        setInviteFullName("");
+        setFeedback({ kind: "success", message: result.message });
+      } catch {
+        setInviteError(
+          "Gagal terhubung ke server. Periksa koneksi Anda lalu coba lagi.",
+        );
+      } finally {
+        setBusyKey(null);
       }
-      setIsInviteOpen(false);
-      setInviteEmail("");
-      setInviteFullName("");
-      setFeedback({ kind: "success", message: result.message });
     });
   }
 
@@ -116,12 +123,21 @@ export function TeamPanel({
     formData.set("status", nextStatus);
 
     startTransition(async () => {
-      const result = await togglePegawaiMembershipAction(formData);
-      setBusyKey(null);
-      setFeedback({
-        kind: result.success ? "success" : "error",
-        message: result.message,
-      });
+      try {
+        const result = await togglePegawaiMembershipAction(formData);
+        setFeedback({
+          kind: result.success ? "success" : "error",
+          message: result.message,
+        });
+      } catch {
+        setFeedback({
+          kind: "error",
+          message:
+            "Gagal terhubung ke server. Periksa koneksi Anda lalu coba lagi.",
+        });
+      } finally {
+        setBusyKey(null);
+      }
     });
   }
 
@@ -134,12 +150,21 @@ export function TeamPanel({
     formData.set("inviteId", invite.id);
 
     startTransition(async () => {
-      const result = await revokeInviteAction(formData);
-      setBusyKey(null);
-      setFeedback({
-        kind: result.success ? "success" : "error",
-        message: result.message,
-      });
+      try {
+        const result = await revokeInviteAction(formData);
+        setFeedback({
+          kind: result.success ? "success" : "error",
+          message: result.message,
+        });
+      } catch {
+        setFeedback({
+          kind: "error",
+          message:
+            "Gagal terhubung ke server. Periksa koneksi Anda lalu coba lagi.",
+        });
+      } finally {
+        setBusyKey(null);
+      }
     });
   }
 

@@ -10,6 +10,7 @@ const globalForDb = globalThis as typeof globalThis & {
 function createPool(): Pool {
   const newPool = new Pool({
     connectionString: process.env.DATABASE_URL,
+    connectionTimeoutMillis: 10000,
   });
 
   newPool.on("error", (err: Error & { code?: string }) => {
