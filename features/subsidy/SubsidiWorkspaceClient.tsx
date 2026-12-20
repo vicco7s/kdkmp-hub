@@ -11,6 +11,7 @@ import {
   ExternalLink,
   HandCoins,
   Package,
+  ScanLine,
   Users,
 } from "lucide-react";
 import { BatchKomoditasTab } from "./BatchKomoditasTab";
@@ -31,6 +32,8 @@ type SubsidiWorkspaceClientProps = {
   koperasiName: string;
   timezone: KoperasiTimezone;
   canManage: boolean;
+  aiScanEnabled: boolean;
+  aiScanCredits: number;
   initialData: SubsidyWorkspaceInitialData;
 };
 
@@ -50,6 +53,8 @@ export function SubsidiWorkspaceClient({
   koperasiName,
   timezone,
   canManage,
+  aiScanEnabled,
+  aiScanCredits,
   initialData,
 }: SubsidiWorkspaceClientProps) {
   const router = useRouter();
@@ -57,6 +62,12 @@ export function SubsidiWorkspaceClient({
   const [toast, setToast] = useState<string>("");
   const [copied, setCopied] = useState(false);
   const [wargaRefreshKey, setWargaRefreshKey] = useState(0);
+  const [creditsRemaining, setCreditsRemaining] = useState(aiScanCredits);
+  const [prevPropCredits, setPrevPropCredits] = useState(aiScanCredits);
+  if (prevPropCredits !== aiScanCredits) {
+    setPrevPropCredits(aiScanCredits);
+    setCreditsRemaining(aiScanCredits);
+  }
 
   const [modalState, setModalState] = useState<{
     open: boolean;
@@ -104,6 +115,20 @@ export function SubsidiWorkspaceClient({
         </div>
 
         <div className="flex flex-wrap gap-2">
+          {aiScanEnabled ? (
+            <span
+              className={`inline-flex h-11 items-center gap-1.5 rounded-xl border px-3.5 text-xs font-bold ${
+                creditsRemaining > 0
+                  ? "border-emerald-200 bg-emerald-50 text-emerald-800"
+                  : "border-amber-200 bg-amber-50 text-amber-800"
+              }`}
+            >
+              <ScanLine aria-hidden="true" className="h-4 w-4" />
+              <span className="tabular-nums">
+                Kredit AI: {creditsRemaining}
+              </span>
+            </span>
+          ) : null}
           <button
             className="inline-flex h-11 items-center gap-1.5 rounded-xl border border-slate-300 bg-white px-3.5 text-xs font-bold text-slate-800 hover:bg-slate-50"
             onClick={handleCopyPublicLink}
@@ -245,10 +270,13 @@ export function SubsidiWorkspaceClient({
 
       {modalState.open ? (
         <BeneficiaryModal
+          aiScanCredits={creditsRemaining}
+          aiScanEnabled={aiScanEnabled}
           editingItem={modalState.editingItem}
           initialQuery={modalState.initialQuery}
           mode={modalState.mode}
           onClose={() => setModalState((prev) => ({ ...prev, open: false }))}
+          onCreditsChange={setCreditsRemaining}
           onSuccess={(message) => {
             setModalState((prev) => ({ ...prev, open: false }));
             showToastAndRefresh(message);

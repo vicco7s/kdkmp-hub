@@ -1,4 +1,5 @@
 import { and, eq, sql } from "drizzle-orm";
+import { validateCreditAdjustmentSign } from "../features/subsidy/vision-helpers.ts";
 import type { CreditEntryType } from "../lib/auth/modules.ts";
 import type { db } from "./index.ts";
 import { aiCreditLedger, koperasis, stbSequences } from "./schema.ts";
@@ -63,11 +64,9 @@ export async function adjustAiScanCreditsTx(
   | { ok: true; balanceAfter: number; ledgerId: string }
   | { ok: false; message: string }
 > {
-  if (!Number.isInteger(input.delta) || input.delta === 0) {
-    return {
-      ok: false,
-      message: "Jumlah penyesuaian kredit harus bilangan bulat dan tidak boleh 0.",
-    };
+  const signCheck = validateCreditAdjustmentSign(input.entryType, input.delta);
+  if (!signCheck.ok) {
+    return signCheck;
   }
 
   const trimmedNote = input.note.trim();
