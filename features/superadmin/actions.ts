@@ -911,7 +911,11 @@ export async function createManagedUserAction(
     };
   } catch (err) {
     if (err instanceof ActionTxError) {
-      return { success: false, message: err.userMessage, data: null };
+      return {
+        success: false,
+        message: `Akun autentikasi sudah dibuat, namun belum tertaut ke KDKMP: ${err.userMessage} Jika pengguna belum memiliki keanggotaan, ia akan muncul di Antrian Pending setelah masuk satu kali.`,
+        data: null,
+      };
     }
     return {
       success: false,
