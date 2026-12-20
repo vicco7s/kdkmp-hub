@@ -8,9 +8,18 @@ const globalForDb = globalThis as typeof globalThis & {
 };
 
 function createPool(): Pool {
-  return new Pool({
+  const newPool = new Pool({
     connectionString: process.env.DATABASE_URL,
   });
+
+  newPool.on("error", (err: Error & { code?: string }) => {
+    const code = typeof err.code === "string" ? err.code : "UNKNOWN";
+    console.error(
+      `[db] Unexpected idle pool client error (${err.name}: ${code})`,
+    );
+  });
+
+  return newPool;
 }
 
 export const pool: Pool = globalForDb.__kdkmpPgPool ?? createPool();
