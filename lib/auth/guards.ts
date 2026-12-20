@@ -127,115 +127,209 @@ async function getKoperasiById(id: string): Promise<KoperasiContext | null> {
   return row ? toKoperasiContext(row) : null;
 }
 
+function getPgErrorCode(err: unknown): string | null {
+  if (typeof err !== "object" || err === null) {
+    return null;
+  }
+  const record = err as { code?: unknown; cause?: unknown };
+  if (typeof record.code === "string") {
+    return record.code;
+  }
+  if (typeof record.cause === "object" && record.cause !== null) {
+    const causeCode = (record.cause as { code?: unknown }).code;
+    if (typeof causeCode === "string") {
+      return causeCode;
+    }
+  }
+  return null;
+}
+
+function isPgUniqueViolation(err: unknown): boolean {
+  return getPgErrorCode(err) === "23505";
+}
+
+async function readCurrentMembershipDecision(
+  userId: string,
+): Promise<AuthResolutionDecision> {
+  const [profile] = await db
+    .select({
+      userId: userProfiles.userId,
+      globalRole: userProfiles.globalRole,
+      isActive: userProfiles.isActive,
+    })
+    .from(userProfiles)
+    .where(eq(userProfiles.userId, userId))
+    .limit(1);
+
+  if (!profile || !profile.isActive) {
+    return { kind: "SUSPENDED", reason: "USER_BANNED" };
+  }
+
+  if (profile.globalRole === "SUPERADMIN") {
+    return { kind: "SUPERADMIN" };
+  }
+
+  const memberships = await db
+    .select({
+      koperasiId: koperasiMemberships.koperasiId,
+      role: koperasiMemberships.role,
+      status: koperasiMemberships.status,
+      koperasiSlug: koperasis.slug,
+      koperasiIsActive: koperasis.isActive,
+    })
+    .from(koperasiMemberships)
+    .innerJoin(koperasis, eq(koperasiMemberships.koperasiId, koperasis.id))
+    .where(eq(koperasiMemberships.userId, profile.userId));
+
+  const active = memberships.find((row) => row.status === "ACTIVE");
+  if (active) {
+    if (!active.koperasiIsActive) {
+      return { kind: "SUSPENDED", reason: "KOPERASI_INACTIVE" };
+    }
+    return {
+      kind: "ACTIVE_MEMBER",
+      koperasiId: active.koperasiId,
+      koperasiSlug: active.koperasiSlug,
+      role: active.role,
+    };
+  }
+
+  if (memberships.some((row) => row.status === "DISABLED")) {
+    return { kind: "SUSPENDED", reason: "MEMBERSHIP_DISABLED" };
+  }
+
+  return { kind: "PENDING" };
+}
+
+/**
+ * Mandatory cross-task lock order for ALL membership mutations (Tasks 4, 7, and 8):
+ *   `user_profiles FOR UPDATE` -> `koperasis` -> `koperasi_invites` -> `koperasi_memberships`
+ *
+ * Non-locking MVCC reads may inspect memberships earlier, while every locking read
+ * or write inside a transaction must follow the exact order above to prevent deadlocks
+ * between auto-claim, Superadmin transfers/approvals, and Admin team invites.
+ */
 async function claimPendingInviteAtomically(
   userId: string,
   inviteId: string,
   koperasiId: string,
 ): Promise<AuthResolutionDecision> {
-  return db.transaction(async (tx) => {
-    // Serialize concurrent first-login requests for the same user.
-    const [lockedUser] = await tx
-      .select({
-        userId: userProfiles.userId,
-        email: userProfiles.email,
-        globalRole: userProfiles.globalRole,
-        isActive: userProfiles.isActive,
-      })
-      .from(userProfiles)
-      .where(eq(userProfiles.userId, userId))
-      .for("update");
+  try {
+    return await db.transaction(async (tx) => {
+      // Lock 1: user_profiles FOR UPDATE (serializes concurrent mutations for this user).
+      const [lockedUser] = await tx
+        .select({
+          userId: userProfiles.userId,
+          email: userProfiles.email,
+          globalRole: userProfiles.globalRole,
+          isActive: userProfiles.isActive,
+        })
+        .from(userProfiles)
+        .where(eq(userProfiles.userId, userId))
+        .for("update");
 
-    if (!lockedUser || !lockedUser.isActive) {
-      return { kind: "SUSPENDED", reason: "USER_BANNED" };
-    }
-
-    if (lockedUser.globalRole === "SUPERADMIN") {
-      return { kind: "SUPERADMIN" };
-    }
-
-    const existingMemberships = await tx
-      .select({
-        koperasiId: koperasiMemberships.koperasiId,
-        role: koperasiMemberships.role,
-        status: koperasiMemberships.status,
-        koperasiSlug: koperasis.slug,
-        koperasiIsActive: koperasis.isActive,
-      })
-      .from(koperasiMemberships)
-      .innerJoin(koperasis, eq(koperasiMemberships.koperasiId, koperasis.id))
-      .where(eq(koperasiMemberships.userId, lockedUser.userId));
-
-    const active = existingMemberships.find((row) => row.status === "ACTIVE");
-    if (active) {
-      if (!active.koperasiIsActive) {
-        return { kind: "SUSPENDED", reason: "KOPERASI_INACTIVE" };
+      if (!lockedUser || !lockedUser.isActive) {
+        return { kind: "SUSPENDED", reason: "USER_BANNED" };
       }
-      return {
-        kind: "ACTIVE_MEMBER",
-        koperasiId: active.koperasiId,
-        koperasiSlug: active.koperasiSlug,
-        role: active.role,
-      };
-    }
 
-    if (existingMemberships.some((row) => row.status === "DISABLED")) {
-      return { kind: "SUSPENDED", reason: "MEMBERSHIP_DISABLED" };
-    }
+      if (lockedUser.globalRole === "SUPERADMIN") {
+        return { kind: "SUPERADMIN" };
+      }
 
-    const [targetKoperasi] = await tx
-      .select({
-        id: koperasis.id,
-        slug: koperasis.slug,
-        isActive: koperasis.isActive,
-      })
-      .from(koperasis)
-      .where(eq(koperasis.id, koperasiId))
-      .for("share");
+      const existingMemberships = await tx
+        .select({
+          koperasiId: koperasiMemberships.koperasiId,
+          role: koperasiMemberships.role,
+          status: koperasiMemberships.status,
+          koperasiSlug: koperasis.slug,
+          koperasiIsActive: koperasis.isActive,
+        })
+        .from(koperasiMemberships)
+        .innerJoin(koperasis, eq(koperasiMemberships.koperasiId, koperasis.id))
+        .where(eq(koperasiMemberships.userId, lockedUser.userId));
 
-    if (!targetKoperasi || !targetKoperasi.isActive) {
-      return { kind: "PENDING" };
-    }
+      const active = existingMemberships.find((row) => row.status === "ACTIVE");
+      if (active) {
+        if (!active.koperasiIsActive) {
+          return { kind: "SUSPENDED", reason: "KOPERASI_INACTIVE" };
+        }
+        return {
+          kind: "ACTIVE_MEMBER",
+          koperasiId: active.koperasiId,
+          koperasiSlug: active.koperasiSlug,
+          role: active.role,
+        };
+      }
 
-    const [claimedInvite] = await tx
-      .update(koperasiInvites)
-      .set({
-        status: "CLAIMED",
-        claimedByUserId: lockedUser.userId,
-        claimedAt: new Date(),
-      })
-      .where(
-        and(
-          eq(koperasiInvites.id, inviteId),
-          eq(koperasiInvites.koperasiId, targetKoperasi.id),
-          eq(koperasiInvites.email, lockedUser.email),
-          eq(koperasiInvites.status, "PENDING"),
-        ),
-      )
-      .returning({
-        koperasiId: koperasiInvites.koperasiId,
-        role: koperasiInvites.role,
-        invitedByUserId: koperasiInvites.invitedByUserId,
+      if (existingMemberships.some((row) => row.status === "DISABLED")) {
+        return { kind: "SUSPENDED", reason: "MEMBERSHIP_DISABLED" };
+      }
+
+      // Lock 2: koperasis FOR SHARE.
+      const [targetKoperasi] = await tx
+        .select({
+          id: koperasis.id,
+          slug: koperasis.slug,
+          isActive: koperasis.isActive,
+        })
+        .from(koperasis)
+        .where(eq(koperasis.id, koperasiId))
+        .for("share");
+
+      if (!targetKoperasi || !targetKoperasi.isActive) {
+        return { kind: "PENDING" };
+      }
+
+      // Lock 3: koperasi_invites UPDATE.
+      const [claimedInvite] = await tx
+        .update(koperasiInvites)
+        .set({
+          status: "CLAIMED",
+          claimedByUserId: lockedUser.userId,
+          claimedAt: new Date(),
+        })
+        .where(
+          and(
+            eq(koperasiInvites.id, inviteId),
+            eq(koperasiInvites.koperasiId, targetKoperasi.id),
+            eq(koperasiInvites.email, lockedUser.email),
+            eq(koperasiInvites.status, "PENDING"),
+          ),
+        )
+        .returning({
+          koperasiId: koperasiInvites.koperasiId,
+          role: koperasiInvites.role,
+          invitedByUserId: koperasiInvites.invitedByUserId,
+        });
+
+      if (!claimedInvite) {
+        return { kind: "PENDING" };
+      }
+
+      // Lock 4: koperasi_memberships INSERT.
+      await tx.insert(koperasiMemberships).values({
+        koperasiId: claimedInvite.koperasiId,
+        userId: lockedUser.userId,
+        role: claimedInvite.role,
+        status: "ACTIVE",
+        assignedByUserId: claimedInvite.invitedByUserId,
       });
 
-    if (!claimedInvite) {
-      return { kind: "PENDING" };
-    }
-
-    await tx.insert(koperasiMemberships).values({
-      koperasiId: claimedInvite.koperasiId,
-      userId: lockedUser.userId,
-      role: claimedInvite.role,
-      status: "ACTIVE",
-      assignedByUserId: claimedInvite.invitedByUserId,
+      return {
+        kind: "ACTIVE_MEMBER",
+        koperasiId: targetKoperasi.id,
+        koperasiSlug: targetKoperasi.slug,
+        role: claimedInvite.role,
+      };
     });
-
-    return {
-      kind: "ACTIVE_MEMBER",
-      koperasiId: targetKoperasi.id,
-      koperasiSlug: targetKoperasi.slug,
-      role: claimedInvite.role,
-    };
-  });
+  } catch (err) {
+    // Transaction already rolled back on 23505 (e.g. concurrent insert hitting unique index).
+    // Re-read committed state safely outside the aborted transaction.
+    if (isPgUniqueViolation(err)) {
+      return readCurrentMembershipDecision(userId);
+    }
+    throw err;
+  }
 }
 
 /**
@@ -267,29 +361,47 @@ export async function getResolvedAuthState(): Promise<{
       ? sessionData.user.name.trim()
       : "";
 
-  // Never overwrite globalRole or isActive during session-driven profile sync.
-  const [profile] = await db
-    .insert(userProfiles)
-    .values({
-      userId: sessionUserId,
-      email: normalizedEmail,
-      fullName: sessionName,
-    })
-    .onConflictDoUpdate({
-      target: userProfiles.userId,
-      set: {
+  // Never overwrite globalRole, isActive, or another user's userId on email collision.
+  let profile:
+    | {
+        userId: string;
+        email: string;
+        fullName: string;
+        globalRole: GlobalRole;
+        isActive: boolean;
+      }
+    | undefined;
+
+  try {
+    [profile] = await db
+      .insert(userProfiles)
+      .values({
+        userId: sessionUserId,
         email: normalizedEmail,
-        ...(sessionName.length > 0 ? { fullName: sessionName } : {}),
-        updatedAt: new Date(),
-      },
-    })
-    .returning({
-      userId: userProfiles.userId,
-      email: userProfiles.email,
-      fullName: userProfiles.fullName,
-      globalRole: userProfiles.globalRole,
-      isActive: userProfiles.isActive,
-    });
+        fullName: sessionName,
+      })
+      .onConflictDoUpdate({
+        target: userProfiles.userId,
+        set: {
+          email: normalizedEmail,
+          ...(sessionName.length > 0 ? { fullName: sessionName } : {}),
+          updatedAt: new Date(),
+        },
+      })
+      .returning({
+        userId: userProfiles.userId,
+        email: userProfiles.email,
+        fullName: userProfiles.fullName,
+        globalRole: userProfiles.globalRole,
+        isActive: userProfiles.isActive,
+      });
+  } catch (err) {
+    // Fail closed if another user_profiles row already holds this email (23505).
+    if (isPgUniqueViolation(err)) {
+      return null;
+    }
+    throw err;
+  }
 
   if (!profile) {
     return null;
