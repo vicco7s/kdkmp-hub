@@ -1,26 +1,38 @@
 @import "tailwindcss";
 
 :root {
-  --background: #ffffff;
-  --foreground: #171717;
+  --background: #F8FAFC;
+  --foreground: #0f172a;
+
+  /* === GANTI WARNA UTAMA WEB APP DI SINI === */
+  /* Pilihan Preset:
+     - Merah (Default) : oklch(57.7% 0.245 27.325)
+     - Biru Langit     : oklch(58.8% 0.158 241.966)
+     - Hijau Zamrud    : oklch(59.6% 0.145 163.225)
+     - Ungu Indigo     : oklch(54.1% 0.246 293.009)
+  */
+  --brand: oklch(48.451% 0.19719 28.039);
+  --brand-hover: color-mix(in oklch, var(--brand) 88%, rgb(0, 0, 0));
+  --brand-soft: color-mix(in oklch, var(--brand) 10%, white);
+  --brand-border: color-mix(in oklch, var(--brand) 25%, rgb(253, 253, 253));
+  --brand-foreground: #ffffff;
 }
 
 @theme inline {
   --color-background: var(--background);
   --color-foreground: var(--foreground);
+  --color-brand: var(--brand);
+  --color-brand-hover: var(--brand-hover);
+  --color-brand-soft: var(--brand-soft);
+  --color-brand-border: var(--brand-border);
+  --color-brand-foreground: var(--brand-foreground);
   --font-sans: var(--font-geist-sans);
   --font-mono: var(--font-geist-mono);
-}
-
-@media (prefers-color-scheme: dark) {
-  :root {
-    --background: #0a0a0a;
-    --foreground: #ededed;
-  }
 }
 
 body {
   background: var(--background);
   color: var(--foreground);
-  font-family: Arial, Helvetica, sans-serif;
+  font-family: var(--font-geist-sans), system-ui, -apple-system, sans-serif;
+  -webkit-tap-highlight-color: transparent;
 }
