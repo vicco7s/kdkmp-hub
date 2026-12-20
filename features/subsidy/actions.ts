@@ -20,6 +20,7 @@ import { db } from "@/db";
 import {
   beneficiaries,
   commodities,
+  jelantahLedger,
   koperasis,
   stockBatches,
   subsidyTransactions,
@@ -1721,10 +1722,14 @@ export async function checkPublicQuotaAction(
     .where(eq(koperasis.slug, slug))
     .limit(1);
 
+  const parsedModules = koperasi
+    ? parseEnabledModules(koperasi.enabledModules)
+    : null;
   if (
     !koperasi ||
     !koperasi.isActive ||
-    !isModuleEnabled(parseEnabledModules(koperasi.enabledModules), "subsidi_warga")
+    !parsedModules ||
+    !isModuleEnabled(parsedModules, "subsidi_warga")
   ) {
     return {
       success: false,
@@ -1732,6 +1737,8 @@ export async function checkPublicQuotaAction(
       data: null,
     };
   }
+
+  const jelantahEnabled = isModuleEnabled(parsedModules, "bank_jelantah");
 
   const [beneficiary] = await db
     .select({
@@ -1790,6 +1797,24 @@ export async function checkPublicQuotaAction(
     )
     .orderBy(desc(stockBatches.createdAt));
 
+  const jelantahPointsRow = jelantahEnabled
+    ? await db
+        .select({
+          balance: sql<number>`COALESCE(SUM(${jelantahLedger.points}), 0)::integer`,
+        })
+        .from(jelantahLedger)
+        .where(
+          and(
+            eq(jelantahLedger.koperasiId, koperasi.id),
+            eq(jelantahLedger.beneficiaryId, beneficiary.id),
+            isNull(jelantahLedger.voidedAt),
+          ),
+        )
+    : null;
+  const jelantahPoints = jelantahPointsRow
+    ? Math.max(0, Number(jelantahPointsRow[0]?.balance ?? 0))
+    : undefined;
+
   if (openBatches.length === 0) {
     return {
       success: true,
@@ -1799,6 +1824,7 @@ export async function checkPublicQuotaAction(
         rtRw: beneficiary.rtRw,
         category: beneficiary.category,
         hasKk,
+        ...(jelantahPoints !== undefined ? { jelantahPoints } : {}),
         quotas: [],
       },
     };
@@ -1926,6 +1952,7 @@ export async function checkPublicQuotaAction(
       rtRw: beneficiary.rtRw,
       category: beneficiary.category,
       hasKk,
+      ...(jelantahPoints !== undefined ? { jelantahPoints } : {}),
       quotas,
     },
   };

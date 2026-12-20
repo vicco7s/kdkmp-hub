@@ -162,5 +162,6 @@ export type PublicQuotaFound = {
   rtRw: string;
   category: BeneficiaryCategory;
   hasKk: boolean;
+  jelantahPoints?: number;
   quotas: PublicCommodityQuota[];
 };

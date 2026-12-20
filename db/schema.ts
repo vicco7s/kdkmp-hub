@@ -6,6 +6,7 @@ import {
   index,
   integer,
   jsonb,
+  numeric,
   pgTable,
   primaryKey,
   text,
@@ -529,3 +530,165 @@ export type CommodityRow = typeof commodities.$inferSelect;
 export type StockBatchRow = typeof stockBatches.$inferSelect;
 export type BeneficiaryRow = typeof beneficiaries.$inferSelect;
 export type SubsidyTransactionRow = typeof subsidyTransactions.$inferSelect;
+
+export type JelantahEntryType = "DEPOSIT" | "REDEEM";
+
+export const jelantahSettings = pgTable(
+  "jelantah_settings",
+  {
+    koperasiId: uuid("koperasi_id")
+      .primaryKey()
+      .references(() => koperasis.id, { onDelete: "restrict" }),
+    pointsPerLiter: integer("points_per_liter").notNull().default(2500),
+    minRedeemPoints: integer("min_redeem_points").notNull().default(20000),
+    updatedAt: timestamp("updated_at", { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+    updatedByEmail: text("updated_by_email"),
+  },
+  (table) => [
+    check(
+      "jelantah_settings_points_per_liter_check",
+      sql`${table.pointsPerLiter} > 0`,
+    ),
+    check(
+      "jelantah_settings_min_redeem_points_check",
+      sql`${table.minRedeemPoints} >= 0`,
+    ),
+  ],
+);
+
+export const jelantahRewardItems = pgTable(
+  "jelantah_reward_items",
+  {
+    id: uuid("id")
+      .default(sql`uuidv7()`)
+      .primaryKey(),
+    koperasiId: uuid("koperasi_id")
+      .notNull()
+      .references(() => koperasis.id, { onDelete: "restrict" }),
+    name: text("name").notNull(),
+    unit: text("unit").notNull(),
+    pointsCost: integer("points_cost").notNull(),
+    stock: integer("stock").notNull().default(0),
+    isActive: boolean("is_active").notNull().default(true),
+    createdAt: timestamp("created_at", { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+    updatedAt: timestamp("updated_at", { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+  },
+  (table) => [
+    check(
+      "jelantah_reward_items_points_cost_check",
+      sql`${table.pointsCost} > 0`,
+    ),
+    check("jelantah_reward_items_stock_check", sql`${table.stock} >= 0`),
+    index("jelantah_reward_items_koperasi_active_name_idx").on(
+      table.koperasiId,
+      table.isActive,
+      table.name,
+    ),
+  ],
+);
+
+export const jelantahLedger = pgTable(
+  "jelantah_ledger",
+  {
+    id: uuid("id")
+      .default(sql`uuidv7()`)
+      .primaryKey(),
+    koperasiId: uuid("koperasi_id")
+      .notNull()
+      .references(() => koperasis.id, { onDelete: "restrict" }),
+    beneficiaryId: uuid("beneficiary_id")
+      .notNull()
+      .references(() => beneficiaries.id, { onDelete: "restrict" }),
+    entryType: text("entry_type").$type<JelantahEntryType>().notNull(),
+    liters: numeric("liters", { precision: 10, scale: 2 }),
+    rateSnapshot: integer("rate_snapshot"),
+    rewardItemId: uuid("reward_item_id").references(
+      () => jelantahRewardItems.id,
+      { onDelete: "restrict" },
+    ),
+    rewardQty: integer("reward_qty"),
+    points: integer("points").notNull(),
+    operatorUserId: uuid("operator_user_id").references(
+      () => userProfiles.userId,
+      { onDelete: "set null" },
+    ),
+    operatorEmail: text("operator_email"),
+    voidedAt: timestamp("voided_at", { withTimezone: true }),
+    voidedByEmail: text("voided_by_email"),
+    voidReason: text("void_reason"),
+    createdAt: timestamp("created_at", { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+  },
+  (table) => [
+    check(
+      "jelantah_ledger_entry_type_check",
+      sql`${table.entryType} IN ('DEPOSIT', 'REDEEM')`,
+    ),
+    check("jelantah_ledger_points_nonzero_check", sql`${table.points} <> 0`),
+    check(
+      "jelantah_ledger_payload_check",
+      sql`(${table.entryType} = 'DEPOSIT' AND ${table.points} > 0 AND ${table.liters} > 0 AND ${table.rateSnapshot} > 0) OR (${table.entryType} = 'REDEEM' AND ${table.points} < 0 AND ${table.rewardItemId} IS NOT NULL AND ${table.rewardQty} > 0)`,
+    ),
+    index("jelantah_ledger_koperasi_ben_active_idx")
+      .on(table.koperasiId, table.beneficiaryId)
+      .where(sql`${table.voidedAt} IS NULL`),
+    index("jelantah_ledger_koperasi_created_idx").on(
+      table.koperasiId,
+      table.createdAt.desc(),
+    ),
+  ],
+);
+
+export const jelantahCollectorSales = pgTable(
+  "jelantah_collector_sales",
+  {
+    id: uuid("id")
+      .default(sql`uuidv7()`)
+      .primaryKey(),
+    koperasiId: uuid("koperasi_id")
+      .notNull()
+      .references(() => koperasis.id, { onDelete: "restrict" }),
+    liters: numeric("liters", { precision: 10, scale: 2 }).notNull(),
+    pricePerLiter: integer("price_per_liter").notNull(),
+    totalAmount: integer("total_amount").notNull(),
+    buyerName: text("buyer_name"),
+    note: text("note"),
+    operatorUserId: uuid("operator_user_id").references(
+      () => userProfiles.userId,
+      { onDelete: "set null" },
+    ),
+    operatorEmail: text("operator_email"),
+    voidedAt: timestamp("voided_at", { withTimezone: true }),
+    voidedByEmail: text("voided_by_email"),
+    createdAt: timestamp("created_at", { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+  },
+  (table) => [
+    check("jelantah_collector_sales_liters_check", sql`${table.liters} > 0`),
+    check(
+      "jelantah_collector_sales_price_check",
+      sql`${table.pricePerLiter} >= 0`,
+    ),
+    check(
+      "jelantah_collector_sales_total_check",
+      sql`${table.totalAmount} >= 0`,
+    ),
+    index("jelantah_collector_sales_koperasi_created_idx").on(
+      table.koperasiId,
+      table.createdAt.desc(),
+    ),
+  ],
+);
+
+export type JelantahSettingsRow = typeof jelantahSettings.$inferSelect;
+export type JelantahRewardItemRow = typeof jelantahRewardItems.$inferSelect;
+export type JelantahLedgerRow = typeof jelantahLedger.$inferSelect;
+export type JelantahCollectorSaleRow = typeof jelantahCollectorSales.$inferSelect;

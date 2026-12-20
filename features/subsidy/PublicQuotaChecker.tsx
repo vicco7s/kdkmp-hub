@@ -5,6 +5,7 @@ import {
   AlertTriangle,
   CheckCircle2,
   LoaderCircle,
+  Recycle,
   Search,
   ShieldCheck,
   X,
@@ -223,6 +224,27 @@ export function PublicQuotaChecker({
               <div className="rounded-xl border border-amber-200 bg-amber-50 px-3.5 py-2.5 text-xs font-semibold text-amber-900">
                 Data Anda belum dilengkapi Nomor KK resmi 16 digit. Harap bawa
                 Kartu Keluarga (KK) saat mengambil subsidi di koperasi.
+              </div>
+            ) : null}
+
+            {result.jelantahPoints !== undefined ? (
+              <div className="flex items-center justify-between gap-3 rounded-xl border border-emerald-200 bg-emerald-50/80 px-4 py-3">
+                <div className="flex items-center gap-2.5">
+                  <span className="inline-flex size-9 items-center justify-center rounded-lg bg-emerald-100 text-emerald-700">
+                    <Recycle aria-hidden="true" className="h-5 w-5" />
+                  </span>
+                  <div>
+                    <p className="text-[11px] font-bold uppercase tracking-wide text-emerald-800">
+                      Tabungan Bank Jelantah
+                    </p>
+                    <p className="text-xs text-emerald-700">
+                      Saldo poin aktif Anda saat ini
+                    </p>
+                  </div>
+                </div>
+                <p className="text-lg font-extrabold tabular-nums text-emerald-900">
+                  {result.jelantahPoints.toLocaleString("id-ID")} poin
+                </p>
               </div>
             ) : null}
 
