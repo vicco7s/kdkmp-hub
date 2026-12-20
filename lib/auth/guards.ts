@@ -333,20 +333,23 @@ async function claimPendingInviteAtomically(
 }
 
 /**
- * Resolves the current Neon Auth session against fresh Postgres profile,
+ * Resolves a verified Neon Auth session user against fresh Postgres profile,
  * membership, koperasi, and invite records, atomically claiming eligible invites.
+ *
+ * Call this directly right after `auth.signIn.email` / `auth.signUp.email` inside
+ * a Server Action because `@neon/auth`'s Next.js request context reads cookies from
+ * immutable incoming `headers()` rather than newly written response cookies.
  */
-export async function getResolvedAuthState(): Promise<{
+export async function resolveAuthStateForSessionUser(sessionUser: {
+  id: string;
+  email: string;
+  name?: string | null;
+}): Promise<{
   user: AuthenticatedUser;
   decision: AuthResolutionDecision;
 } | null> {
-  const { data: sessionData, error } = await auth.getSession();
-  if (error || !sessionData?.user) {
-    return null;
-  }
-
-  const sessionUserId = sessionData.user.id;
-  const sessionEmail = sessionData.user.email;
+  const sessionUserId = sessionUser.id;
+  const sessionEmail = sessionUser.email;
   if (!isValidUuid(sessionUserId) || typeof sessionEmail !== "string") {
     return null;
   }
@@ -357,9 +360,7 @@ export async function getResolvedAuthState(): Promise<{
   }
 
   const sessionName =
-    typeof sessionData.user.name === "string"
-      ? sessionData.user.name.trim()
-      : "";
+    typeof sessionUser.name === "string" ? sessionUser.name.trim() : "";
 
   // Never overwrite globalRole, isActive, or another user's userId on email collision.
   let profile:
@@ -499,6 +500,51 @@ export async function getResolvedAuthState(): Promise<{
 }
 
 /**
+ * Resolves the current Neon Auth session against fresh Postgres profile,
+ * membership, koperasi, and invite records, atomically claiming eligible invites.
+ */
+export async function getResolvedAuthState(): Promise<{
+  user: AuthenticatedUser;
+  decision: AuthResolutionDecision;
+} | null> {
+  const { data: sessionData, error } = await auth.getSession();
+  if (error || !sessionData?.user) {
+    return null;
+  }
+
+  return resolveAuthStateForSessionUser(sessionData.user);
+}
+
+/**
+ * Computes the exact post-auth landing route from a resolved auth decision.
+ */
+export async function resolvePostAuthRedirectPath(
+  decision: AuthResolutionDecision,
+): Promise<string> {
+  switch (decision.kind) {
+    case "UNAUTHENTICATED":
+      return "/auth/sign-in";
+    case "SUSPENDED":
+      return "/suspended";
+    case "SUPERADMIN":
+      return "/superadmin";
+    case "ACTIVE_MEMBER": {
+      const ownKoperasi = await getKoperasiById(decision.koperasiId);
+      if (!ownKoperasi || !ownKoperasi.isActive) {
+        return "/suspended";
+      }
+      return resolveWorkspaceLandingPath(
+        ownKoperasi.slug,
+        ownKoperasi.enabledModules,
+      );
+    }
+    case "CLAIM_INVITE":
+    case "PENDING":
+      return "/pending";
+  }
+}
+
+/**
  * Page guard for `/superadmin/*`. Redirects non-SUPERADMIN or signed-out users.
  */
 export async function requireSuperadminPage(): Promise<AuthenticatedUser> {
@@ -512,16 +558,7 @@ export async function requireSuperadminPage(): Promise<AuthenticatedUser> {
   }
 
   if (resolved.decision.kind === "ACTIVE_MEMBER") {
-    const ownKoperasi = await getKoperasiById(resolved.decision.koperasiId);
-    if (!ownKoperasi || !ownKoperasi.isActive) {
-      redirect("/suspended");
-    }
-    redirect(
-      resolveWorkspaceLandingPath(
-        ownKoperasi.slug,
-        ownKoperasi.enabledModules,
-      ),
-    );
+    redirect(await resolvePostAuthRedirectPath(resolved.decision));
   }
 
   if (resolved.decision.kind !== "SUPERADMIN") {
