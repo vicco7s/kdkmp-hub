@@ -1,0 +1,405 @@
+import type {
+  BeneficiaryCategory,
+  KoperasiTimezone,
+  SubsidyTransactionItem,
+  SubsidyTrendDay,
+} from "./types.ts";
+
+const ID_DAY_NAMES = ["Min", "Sen", "Sel", "Rab", "Kam", "Jum", "Sab"];
+const ID_MONTH_NAMES = [
+  "Jan",
+  "Feb",
+  "Mar",
+  "Apr",
+  "Mei",
+  "Jun",
+  "Jul",
+  "Agu",
+  "Sep",
+  "Okt",
+  "Nov",
+  "Des",
+];
+
+const ISO_DATE_ONLY_REGEX = /^\d{4}-\d{2}-\d{2}$/;
+
+/** Returns true iff `noKk` is a valid 16-digit official KK number (not `00000*` or `TEMP-*`). */
+export function isValidNoKk(noKk: string | null | undefined): noKk is string {
+  if (!noKk) return false;
+  const trimmed = noKk.trim();
+  if (
+    !trimmed ||
+    trimmed.toUpperCase().startsWith("TEMP-") ||
+    trimmed.startsWith("00000")
+  ) {
+    return false;
+  }
+  return /^\d{16}$/.test(trimmed);
+}
+
+/** Builds a 16-digit KTP-only placeholder (`00000` + last 11 digits of NIK). */
+export function buildTempNoKk(nik: string): string {
+  const digits = nik.replace(/\D/g, "");
+  return `00000${digits.slice(-11).padStart(11, "0")}`;
+}
+
+/**
+ * Resolves the stored `no_kk` during single-citizen upsert:
+ * - If incoming is a valid official 16-digit KK, use it (flagging upgrade when existing was KTP-only).
+ * - Otherwise preserve existing official 16-digit KK if present.
+ * - Otherwise store the `00000*` KTP-only placeholder.
+ */
+export function resolveNoKkForSingleUpsert(input: {
+  nik: string;
+  incomingNoKk: string;
+  existingNoKk: string | null | undefined;
+}): {
+  storedNoKk: string;
+  upgradedFromKtpOnly: boolean;
+  preservedExistingValidKk: boolean;
+} {
+  if (isValidNoKk(input.incomingNoKk)) {
+    const upgradedFromKtpOnly =
+      input.existingNoKk !== undefined &&
+      input.existingNoKk !== null &&
+      !isValidNoKk(input.existingNoKk);
+    return {
+      storedNoKk: input.incomingNoKk.trim(),
+      upgradedFromKtpOnly,
+      preservedExistingValidKk: false,
+    };
+  }
+
+  if (isValidNoKk(input.existingNoKk)) {
+    return {
+      storedNoKk: input.existingNoKk.trim(),
+      upgradedFromKtpOnly: false,
+      preservedExistingValidKk: true,
+    };
+  }
+
+  return {
+    storedNoKk: buildTempNoKk(input.nik),
+    upgradedFromKtpOnly: false,
+    preservedExistingValidKk: false,
+  };
+}
+
+/** Computes the max quota for a beneficiary category and commodity. */
+export function resolveMaxQuota(
+  category: BeneficiaryCategory,
+  commodity: { rtMaxQuota: number | null; umkmMaxQuota: number | null } | null,
+  fallbackWeeklyQuota: number,
+): number {
+  const fallback = Math.max(1, Number.isFinite(fallbackWeeklyQuota) ? Math.floor(fallbackWeeklyQuota) : 1);
+  if (category === "UMKM") {
+    const umkmMax = commodity?.umkmMaxQuota;
+    return typeof umkmMax === "number" && umkmMax > 0 ? umkmMax : fallback;
+  }
+  const rtMax = commodity?.rtMaxQuota;
+  return typeof rtMax === "number" && rtMax > 0 ? rtMax : fallback;
+}
+
+/** Normalizes a commodity code to uppercase alphanumeric + underscore (max 40 chars). */
+export function normalizeCommodityCode(raw: string): string {
+  return raw
+    .normalize("NFKD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .toUpperCase()
+    .replace(/[^A-Z0-9]+/g, "_")
+    .replace(/^_+|_+$/g, "")
+    .slice(0, 40)
+    .replace(/_+$/g, "");
+}
+
+/** Formats an integer Rupiah amount as `Rp 18.500`. */
+export function formatRupiah(amount: number): string {
+  const safe = Number.isFinite(amount) ? Math.round(amount) : 0;
+  const formatted = new Intl.NumberFormat("id-ID").format(Math.abs(safe));
+  return safe < 0 ? `-Rp ${formatted}` : `Rp ${formatted}`;
+}
+
+/** Returns the UTC offset in whole hours for Indonesian KDKMP timezones. */
+export function getTimezoneOffsetHours(tz: KoperasiTimezone): number {
+  switch (tz) {
+    case "Asia/Jakarta":
+      return 7;
+    case "Asia/Jayapura":
+      return 9;
+    case "Asia/Makassar":
+    default:
+      return 8;
+  }
+}
+
+function getOffsetIsoSuffix(tz: KoperasiTimezone): string {
+  const hours = getTimezoneOffsetHours(tz);
+  return `+${String(hours).padStart(2, "0")}:00`;
+}
+
+/** Converts a Date into a `YYYY-MM-DD` date key in the specified KDKMP timezone. */
+export function toTimezoneDateKey(date: Date, tz: KoperasiTimezone): string {
+  const offsetMs = getTimezoneOffsetHours(tz) * 60 * 60 * 1000;
+  const shifted = new Date(date.getTime() + offsetMs);
+  const y = shifted.getUTCFullYear();
+  const m = String(shifted.getUTCMonth() + 1).padStart(2, "0");
+  const d = String(shifted.getUTCDate()).padStart(2, "0");
+  return `${y}-${m}-${d}`;
+}
+
+/**
+ * Builds the 7-day trend slots (oldest -> today) and UTC ISO bounds matching the KDKMP timezone.
+ */
+export function buildSevenDaySlots(
+  tz: KoperasiTimezone,
+  now: Date = new Date(),
+): {
+  todayKey: string;
+  sevenDaysStartIso: string;
+  todayEndIso: string;
+  slots: SubsidyTrendDay[];
+} {
+  const offsetMs = getTimezoneOffsetHours(tz) * 60 * 60 * 1000;
+  const localNow = new Date(now.getTime() + offsetMs);
+  const year = localNow.getUTCFullYear();
+  const month = localNow.getUTCMonth();
+  const day = localNow.getUTCDate();
+
+  const slots: SubsidyTrendDay[] = [];
+  for (let offset = 6; offset >= 0; offset -= 1) {
+    const slotDate = new Date(Date.UTC(year, month, day - offset, 0, 0, 0, 0));
+    const y = slotDate.getUTCFullYear();
+    const m = String(slotDate.getUTCMonth() + 1).padStart(2, "0");
+    const d = String(slotDate.getUTCDate()).padStart(2, "0");
+    slots.push({
+      dateKey: `${y}-${m}-${d}`,
+      label: ID_DAY_NAMES[slotDate.getUTCDay()] ?? "",
+      fullDateLabel: `${slotDate.getUTCDate()} ${ID_MONTH_NAMES[slotDate.getUTCMonth()] ?? ""}`,
+      units: 0,
+      revenue: 0,
+    });
+  }
+
+  const startMs = Date.UTC(year, month, day - 6, 0, 0, 0, 0) - offsetMs;
+  const endMs = Date.UTC(year, month, day + 1, 0, 0, 0, 0) - offsetMs;
+
+  return {
+    todayKey: slots[slots.length - 1]?.dateKey ?? toTimezoneDateKey(now, tz),
+    sevenDaysStartIso: new Date(startMs).toISOString(),
+    todayEndIso: new Date(endMs).toISOString(),
+    slots,
+  };
+}
+
+/**
+ * Converts optional `YYYY-MM-DD` start/end dates into timezone-aware ISO bounds.
+ */
+export function buildDateRangeBoundsIso(
+  startDate: string,
+  endDate: string,
+  tz: KoperasiTimezone,
+): { startIso: string | null; endIso: string | null } {
+  const suffix = getOffsetIsoSuffix(tz);
+  const trimmedStart = startDate.trim();
+  const trimmedEnd = endDate.trim();
+
+  let startIso: string | null = null;
+  if (ISO_DATE_ONLY_REGEX.test(trimmedStart)) {
+    const d = new Date(`${trimmedStart}T00:00:00.000${suffix}`);
+    if (!Number.isNaN(d.getTime())) {
+      startIso = d.toISOString();
+    }
+  }
+
+  let endIso: string | null = null;
+  if (ISO_DATE_ONLY_REGEX.test(trimmedEnd)) {
+    const d = new Date(`${trimmedEnd}T23:59:59.999${suffix}`);
+    if (!Number.isNaN(d.getTime())) {
+      endIso = d.toISOString();
+    }
+  }
+
+  return { startIso, endIso };
+}
+
+/**
+ * Neutralizes spreadsheet formula injection (`=`, `+`, `-`, `@`, `\t`, `\r`)
+ * and escapes quotes/commas/newlines per RFC 4180.
+ */
+export function sanitizeCsvCell(
+  value: string | number | null | undefined,
+): string {
+  if (value === null || value === undefined) {
+    return "";
+  }
+  const raw = String(value);
+  const safe = /^[=+\-@\t\r]/.test(raw) ? `'${raw}` : raw;
+  if (/[",\r\n]/.test(safe)) {
+    return `"${safe.replace(/"/g, '""')}"`;
+  }
+  return safe;
+}
+
+/** Formats an ISO timestamp for CSV export in the specified KDKMP timezone. */
+function formatCsvDateTime(iso: string, tz: KoperasiTimezone): string {
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return "";
+  return new Intl.DateTimeFormat("id-ID", {
+    timeZone: tz,
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+    hour: "2-digit",
+    minute: "2-digit",
+    hour12: false,
+  }).format(d);
+}
+
+/** Builds a UTF-8 BOM CSV string for LPJ transaction reports. */
+export function buildLpjCsvContent(
+  rows: readonly SubsidyTransactionItem[],
+  tz: KoperasiTimezone,
+): string {
+  const headers = [
+    "Waktu",
+    "Batch",
+    "Komoditas",
+    "Nama Warga",
+    "NIK",
+    "No. KK",
+    "RT/RW",
+    "Kategori",
+    "Jumlah",
+    "Satuan",
+    "Harga Satuan",
+    "Total",
+    "Petugas",
+    "Status",
+    "Alasan Batal",
+  ];
+
+  const lines = [headers.map(sanitizeCsvCell).join(",")];
+
+  for (const row of rows) {
+    const status = row.voidedAt ? "DIBATALKAN" : "SELESAI";
+    const values = [
+      formatCsvDateTime(row.createdAt, tz),
+      row.batchName,
+      row.commodityName,
+      row.fullName,
+      `'${row.nik}`,
+      row.noKk ? `'${row.noKk}` : "KTP Saja",
+      row.rtRw,
+      row.category === "UMKM" ? "UMKM" : "Rumah Tangga",
+      row.quantity,
+      row.unit,
+      row.unitPrice,
+      row.totalPrice,
+      row.operatorEmail ?? "",
+      status,
+      row.voidReason ?? "",
+    ];
+    lines.push(values.map(sanitizeCsvCell).join(","));
+  }
+
+  return `\uFEFF${lines.join("\r\n")}`;
+}
+
+/** Validates single-beneficiary input fields. */
+export function validateBeneficiaryInput(input: {
+  nik: string;
+  rawNoKk: string;
+  fullName: string;
+  rtRw: string;
+  category: string;
+  weeklyQuota: number;
+}): { ok: true; category: BeneficiaryCategory } | { ok: false; message: string } {
+  if (!/^\d{16}$/.test(input.nik)) {
+    return {
+      ok: false,
+      message: "NIK wajib terdiri dari tepat 16 digit angka.",
+    };
+  }
+
+  if (
+    input.rawNoKk &&
+    !input.rawNoKk.toUpperCase().startsWith("TEMP-") &&
+    !input.rawNoKk.startsWith("00000") &&
+    !/^\d{16}$/.test(input.rawNoKk)
+  ) {
+    return {
+      ok: false,
+      message:
+        "Nomor KK wajib terdiri dari 16 digit angka (atau kosongkan jika hanya daftar pakai KTP).",
+    };
+  }
+
+  if (!input.fullName || input.fullName.length > 120) {
+    return {
+      ok: false,
+      message: "Nama lengkap wajib diisi (maksimal 120 karakter).",
+    };
+  }
+
+  if (!input.rtRw || input.rtRw.length > 40) {
+    return {
+      ok: false,
+      message: "RT/RW wajib diisi (maksimal 40 karakter).",
+    };
+  }
+
+  if (input.category !== "RUMAH_TANGGA" && input.category !== "UMKM") {
+    return {
+      ok: false,
+      message: "Kategori warga harus Rumah Tangga atau UMKM.",
+    };
+  }
+
+  if (!Number.isSafeInteger(input.weeklyQuota) || input.weeklyQuota <= 0 || input.weeklyQuota > 100) {
+    return {
+      ok: false,
+      message: "Kuota dasar mingguan harus bilangan bulat antara 1 sampai 100.",
+    };
+  }
+
+  return { ok: true, category: input.category };
+}
+
+/** Validates bulk family registration header fields (rejecting temporary/placeholder KK). */
+export function validateFamilyBulkInput(input: {
+  noKk: string;
+  rtRw: string;
+  category: string;
+  weeklyQuota: number;
+}): { ok: true; category: BeneficiaryCategory } | { ok: false; message: string } {
+  if (!isValidNoKk(input.noKk)) {
+    return {
+      ok: false,
+      message:
+        "Nomor KK wajib 16 digit angka resmi (bukan nomor sementara awalan 00000).",
+    };
+  }
+
+  if (!input.rtRw || input.rtRw.length > 40) {
+    return {
+      ok: false,
+      message: "RT/RW wajib diisi (maksimal 40 karakter).",
+    };
+  }
+
+  if (input.category !== "RUMAH_TANGGA" && input.category !== "UMKM") {
+    return {
+      ok: false,
+      message: "Kategori warga harus Rumah Tangga atau UMKM.",
+    };
+  }
+
+  if (!Number.isSafeInteger(input.weeklyQuota) || input.weeklyQuota <= 0 || input.weeklyQuota > 100) {
+    return {
+      ok: false,
+      message: "Kuota dasar mingguan harus bilangan bulat antara 1 sampai 100.",
+    };
+  }
+
+  return { ok: true, category: input.category };
+}

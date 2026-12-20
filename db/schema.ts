@@ -317,3 +317,215 @@ export type KoperasiMembershipRow = typeof koperasiMemberships.$inferSelect;
 export type KoperasiInviteRow = typeof koperasiInvites.$inferSelect;
 export type AiCreditLedgerRow = typeof aiCreditLedger.$inferSelect;
 export type StbDocumentRow = typeof stbDocuments.$inferSelect;
+
+export type BatchStatus = "OPEN" | "CLOSED";
+export type QuotaMode = "per_kk" | "per_ktp";
+export type BeneficiaryCategory = "RUMAH_TANGGA" | "UMKM";
+
+export const commodities = pgTable(
+  "commodities",
+  {
+    id: uuid("id")
+      .default(sql`uuidv7()`)
+      .primaryKey(),
+    koperasiId: uuid("koperasi_id")
+      .notNull()
+      .references(() => koperasis.id, { onDelete: "restrict" }),
+    code: text("code").notNull(),
+    name: text("name").notNull(),
+    unit: text("unit").notNull(),
+    defaultPrice: integer("default_price").notNull().default(0),
+    rtMaxQuota: integer("rt_max_quota").notNull().default(1),
+    umkmMaxQuota: integer("umkm_max_quota").notNull().default(3),
+    isActive: boolean("is_active").notNull().default(true),
+    createdAt: timestamp("created_at", { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+    updatedAt: timestamp("updated_at", { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+  },
+  (table) => [
+    check(
+      "commodities_code_check",
+      sql`${table.code} ~ '^[A-Z0-9_]{2,40}$'`,
+    ),
+    check("commodities_default_price_check", sql`${table.defaultPrice} >= 0`),
+    check("commodities_rt_max_quota_check", sql`${table.rtMaxQuota} > 0`),
+    check("commodities_umkm_max_quota_check", sql`${table.umkmMaxQuota} > 0`),
+    uniqueIndex("commodities_koperasi_code_uidx").on(
+      table.koperasiId,
+      table.code,
+    ),
+    index("commodities_koperasi_active_name_idx").on(
+      table.koperasiId,
+      table.isActive,
+      table.name,
+    ),
+  ],
+);
+
+export const stockBatches = pgTable(
+  "stock_batches",
+  {
+    id: uuid("id")
+      .default(sql`uuidv7()`)
+      .primaryKey(),
+    koperasiId: uuid("koperasi_id")
+      .notNull()
+      .references(() => koperasis.id, { onDelete: "restrict" }),
+    commodityId: uuid("commodity_id")
+      .notNull()
+      .references(() => commodities.id, { onDelete: "restrict" }),
+    batchName: text("batch_name").notNull(),
+    initialStock: integer("initial_stock").notNull(),
+    remainingStock: integer("remaining_stock").notNull(),
+    price: integer("price").notNull().default(0),
+    status: text("status").$type<BatchStatus>().notNull().default("OPEN"),
+    quotaMode: text("quota_mode")
+      .$type<QuotaMode>()
+      .notNull()
+      .default("per_kk"),
+    openedByUserId: uuid("opened_by_user_id").references(
+      () => userProfiles.userId,
+      { onDelete: "set null" },
+    ),
+    openedByEmail: text("opened_by_email"),
+    closedAt: timestamp("closed_at", { withTimezone: true }),
+    createdAt: timestamp("created_at", { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+    updatedAt: timestamp("updated_at", { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+  },
+  (table) => [
+    check(
+      "stock_batches_status_check",
+      sql`${table.status} IN ('OPEN', 'CLOSED')`,
+    ),
+    check(
+      "stock_batches_quota_mode_check",
+      sql`${table.quotaMode} IN ('per_kk', 'per_ktp')`,
+    ),
+    check("stock_batches_initial_stock_check", sql`${table.initialStock} > 0`),
+    check(
+      "stock_batches_remaining_stock_check",
+      sql`${table.remainingStock} >= 0 AND ${table.remainingStock} <= ${table.initialStock}`,
+    ),
+    check("stock_batches_price_check", sql`${table.price} >= 0`),
+    uniqueIndex("stock_batches_koperasi_commodity_open_uidx")
+      .on(table.koperasiId, table.commodityId)
+      .where(sql`${table.status} = 'OPEN'`),
+    index("stock_batches_koperasi_status_created_idx").on(
+      table.koperasiId,
+      table.status,
+      table.createdAt.desc(),
+    ),
+    index("stock_batches_commodity_idx").on(table.commodityId),
+  ],
+);
+
+export const beneficiaries = pgTable(
+  "beneficiaries",
+  {
+    id: uuid("id")
+      .default(sql`uuidv7()`)
+      .primaryKey(),
+    koperasiId: uuid("koperasi_id")
+      .notNull()
+      .references(() => koperasis.id, { onDelete: "restrict" }),
+    nik: text("nik").notNull(),
+    noKk: text("no_kk").notNull(),
+    fullName: text("full_name").notNull(),
+    rtRw: text("rt_rw").notNull(),
+    category: text("category")
+      .$type<BeneficiaryCategory>()
+      .notNull()
+      .default("RUMAH_TANGGA"),
+    weeklyQuota: integer("weekly_quota").notNull().default(1),
+    isActive: boolean("is_active").notNull().default(true),
+    createdAt: timestamp("created_at", { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+    updatedAt: timestamp("updated_at", { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+  },
+  (table) => [
+    check("beneficiaries_nik_check", sql`${table.nik} ~ '^[0-9]{16}$'`),
+    check("beneficiaries_no_kk_check", sql`${table.noKk} ~ '^[0-9]{16}$'`),
+    check(
+      "beneficiaries_category_check",
+      sql`${table.category} IN ('RUMAH_TANGGA', 'UMKM')`,
+    ),
+    check("beneficiaries_weekly_quota_check", sql`${table.weeklyQuota} > 0`),
+    uniqueIndex("beneficiaries_koperasi_nik_uidx").on(
+      table.koperasiId,
+      table.nik,
+    ),
+    index("beneficiaries_koperasi_no_kk_idx").on(table.koperasiId, table.noKk),
+    index("beneficiaries_koperasi_active_name_idx").on(
+      table.koperasiId,
+      table.isActive,
+      table.fullName,
+    ),
+  ],
+);
+
+export const subsidyTransactions = pgTable(
+  "subsidy_transactions",
+  {
+    id: uuid("id")
+      .default(sql`uuidv7()`)
+      .primaryKey(),
+    koperasiId: uuid("koperasi_id")
+      .notNull()
+      .references(() => koperasis.id, { onDelete: "restrict" }),
+    batchId: uuid("batch_id")
+      .notNull()
+      .references(() => stockBatches.id, { onDelete: "restrict" }),
+    beneficiaryId: uuid("beneficiary_id")
+      .notNull()
+      .references(() => beneficiaries.id, { onDelete: "restrict" }),
+    quantity: integer("quantity").notNull(),
+    unitPrice: integer("unit_price").notNull(),
+    totalPrice: integer("total_price").notNull(),
+    operatorUserId: uuid("operator_user_id").references(
+      () => userProfiles.userId,
+      { onDelete: "set null" },
+    ),
+    operatorEmail: text("operator_email"),
+    voidedAt: timestamp("voided_at", { withTimezone: true }),
+    voidedByEmail: text("voided_by_email"),
+    voidReason: text("void_reason"),
+    createdAt: timestamp("created_at", { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+  },
+  (table) => [
+    check("subsidy_transactions_quantity_check", sql`${table.quantity} > 0`),
+    check(
+      "subsidy_transactions_unit_price_check",
+      sql`${table.unitPrice} >= 0`,
+    ),
+    check(
+      "subsidy_transactions_total_price_check",
+      sql`${table.totalPrice} >= 0`,
+    ),
+    index("subsidy_transactions_koperasi_active_created_idx")
+      .on(table.koperasiId, table.createdAt.desc())
+      .where(sql`${table.voidedAt} IS NULL`),
+    index("subsidy_transactions_koperasi_batch_ben_idx")
+      .on(table.koperasiId, table.batchId, table.beneficiaryId)
+      .where(sql`${table.voidedAt} IS NULL`),
+    index("subsidy_transactions_koperasi_ben_idx")
+      .on(table.koperasiId, table.beneficiaryId)
+      .where(sql`${table.voidedAt} IS NULL`),
+  ],
+);
+
+export type CommodityRow = typeof commodities.$inferSelect;
+export type StockBatchRow = typeof stockBatches.$inferSelect;
+export type BeneficiaryRow = typeof beneficiaries.$inferSelect;
+export type SubsidyTransactionRow = typeof subsidyTransactions.$inferSelect;
