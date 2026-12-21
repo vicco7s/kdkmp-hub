@@ -88,9 +88,14 @@ async function SubsidiContent({
   const canManage =
     ctx.effectiveRole === "ADMIN" || ctx.effectiveRole === "SUPERADMIN";
   const aiScanEnabled = isModuleEnabled(ctx.koperasi.enabledModules, "ai_scan");
+  const aiAssistantEnabled = isModuleEnabled(
+    ctx.koperasi.enabledModules,
+    "ai_assistant",
+  );
 
   return (
     <SubsidiWorkspaceClient
+      aiAssistantEnabled={aiAssistantEnabled}
       aiScanCredits={ctx.koperasi.aiScanCredits}
       aiScanEnabled={aiScanEnabled}
       canManage={canManage}

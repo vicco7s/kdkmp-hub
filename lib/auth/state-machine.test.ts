@@ -11,6 +11,7 @@ const DOKUMEN_ONLY: EnabledModules = {
   subsidi_warga: false,
   bank_jelantah: false,
   ai_scan: false,
+  ai_assistant: false,
 };
 
 const ALL_DISABLED: EnabledModules = {
@@ -18,6 +19,7 @@ const ALL_DISABLED: EnabledModules = {
   subsidi_warga: false,
   bank_jelantah: false,
   ai_scan: false,
+  ai_assistant: false,
 };
 
 describe("evaluateAuthState", () => {

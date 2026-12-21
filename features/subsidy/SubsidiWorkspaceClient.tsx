@@ -14,8 +14,10 @@ import {
   Package,
   QrCode,
   ScanLine,
+  Sparkles,
   Users,
 } from "lucide-react";
+import { AiAssistantModal } from "./AiAssistantModal";
 import { BatchKomoditasTab } from "./BatchKomoditasTab";
 import { BeneficiaryModal } from "./BeneficiaryModal";
 import { DataWargaTab } from "./DataWargaTab";
@@ -35,6 +37,7 @@ type SubsidiWorkspaceClientProps = {
   timezone: KoperasiTimezone;
   canManage: boolean;
   aiScanEnabled: boolean;
+  aiAssistantEnabled?: boolean;
   aiScanCredits: number;
   initialData: SubsidyWorkspaceInitialData;
 };
@@ -56,11 +59,13 @@ export function SubsidiWorkspaceClient({
   timezone,
   canManage,
   aiScanEnabled,
+  aiAssistantEnabled = false,
   aiScanCredits,
   initialData,
 }: SubsidiWorkspaceClientProps) {
   const router = useRouter();
   const [activeTab, setActiveTab] = useState<SubTabId>("penyaluran");
+  const [showAssistantModal, setShowAssistantModal] = useState(false);
   const [toast, setToast] = useState<string>("");
   const [copied, setCopied] = useState(false);
   const [wargaRefreshKey, setWargaRefreshKey] = useState(0);
@@ -108,20 +113,32 @@ export function SubsidiWorkspaceClient({
             <p className="text-xs font-extrabold uppercase tracking-wider text-brand">
               Modul KDKMP
             </p>
-            {aiScanEnabled ? (
-              <span
-                className={`inline-flex h-7 shrink-0 items-center gap-1 rounded-full border px-2.5 text-[11px] font-bold ${
-                  creditsRemaining > 0
-                    ? "border-emerald-200 bg-emerald-50 text-emerald-800"
-                    : "border-amber-200 bg-amber-50 text-amber-800"
-                }`}
-              >
-                <ScanLine aria-hidden="true" className="h-3.5 w-3.5" />
-                <span className="tabular-nums">
-                  Kredit AI: {creditsRemaining}
+            <div className="flex shrink-0 items-center gap-1.5">
+              {aiAssistantEnabled ? (
+                <button
+                  className="inline-flex h-7 items-center gap-1 rounded-full border border-brand-border bg-brand-soft px-2.5 text-[11px] font-bold text-brand transition-colors hover:bg-brand-border/30"
+                  onClick={() => setShowAssistantModal(true)}
+                  type="button"
+                >
+                  <Sparkles aria-hidden="true" className="h-3.5 w-3.5" />
+                  <span>AI Asisten</span>
+                </button>
+              ) : null}
+              {aiScanEnabled ? (
+                <span
+                  className={`inline-flex h-7 shrink-0 items-center gap-1 rounded-full border px-2.5 text-[11px] font-bold ${
+                    creditsRemaining > 0
+                      ? "border-emerald-200 bg-emerald-50 text-emerald-800"
+                      : "border-amber-200 bg-amber-50 text-amber-800"
+                  }`}
+                >
+                  <ScanLine aria-hidden="true" className="h-3.5 w-3.5" />
+                  <span className="tabular-nums">
+                    Kredit AI: {creditsRemaining}
+                  </span>
                 </span>
-              </span>
-            ) : null}
+              ) : null}
+            </div>
           </div>
           <h1 className="mt-1 text-2xl font-extrabold tracking-tight text-slate-900 sm:text-3xl">
             Subsidi & Warga
@@ -245,6 +262,7 @@ export function SubsidiWorkspaceClient({
 
       {activeTab === "warga" ? (
         <DataWargaTab
+          canManage={canManage}
           onAddFamily={() =>
             setModalState({
               open: true,
@@ -288,6 +306,7 @@ export function SubsidiWorkspaceClient({
       {activeTab === "riwayat" ? (
         <RiwayatLpjTab
           allBatches={initialData.allBatches}
+          canManage={canManage}
           onVoided={showToastAndRefresh}
           recentTransactions={initialData.recentTransactions}
           slug={slug}
@@ -310,6 +329,12 @@ export function SubsidiWorkspaceClient({
             setModalState((prev) => ({ ...prev, open: false }));
             showToastAndRefresh(message);
           }}
+          slug={slug}
+        />
+      ) : null}
+      {showAssistantModal ? (
+        <AiAssistantModal
+          onClose={() => setShowAssistantModal(false)}
           slug={slug}
         />
       ) : null}

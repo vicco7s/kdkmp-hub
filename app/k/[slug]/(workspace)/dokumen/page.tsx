@@ -5,7 +5,7 @@ import { connection } from "next/server";
 import { ArrowLeft, FileText, Lock, ShieldAlert } from "lucide-react";
 import StbPanel from "@/features/documents/stb/StbPanel";
 import { requireKoperasiPageAccess } from "@/lib/auth/guards";
-import { MODULE_META, TIMEZONE_LABELS } from "@/lib/auth/modules";
+import { MODULE_META, TIMEZONE_LABELS, isModuleEnabled } from "@/lib/auth/modules";
 
 export const metadata: Metadata = {
   title: "Dokumen & Surat — KDKMP Hub",
@@ -104,6 +104,8 @@ async function DokumenContent({
         koperasiName={ctx.koperasi.name}
         timezone={ctx.koperasi.timezone}
         canEditOrVoid={canEditOrVoid}
+        aiScanEnabled={isModuleEnabled(ctx.koperasi.enabledModules, "ai_scan")}
+        aiScanCredits={ctx.koperasi.aiScanCredits}
       />
     </div>
   );

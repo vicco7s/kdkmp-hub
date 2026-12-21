@@ -12,6 +12,7 @@ import Link from "next/link";
 import {
   AlertTriangle,
   Ban,
+  Camera,
   CheckCircle2,
   ChevronDown,
   ChevronRight,
@@ -23,11 +24,13 @@ import {
   Plus,
   Printer,
   RotateCcw,
+  ScanLine,
   Search,
   Trash2,
   X,
 } from "lucide-react";
 
+import { preprocessIdentityImageToGrayscale } from "@/features/subsidy/vision-client";
 import { TIMEZONE_LABELS, type KoperasiTimezone } from "@/lib/auth/modules";
 import {
   createStbDocumentAction,
@@ -35,6 +38,7 @@ import {
   updateStbDocumentAction,
   voidStbDocumentAction,
 } from "./actions";
+import { scanDeliveryOrderForStbAction } from "./vision-actions";
 import {
   DEFAULT_STB_CONDITION,
   STB_CONDITION_SUGGESTIONS,
@@ -52,6 +56,8 @@ type StbPanelProps = {
   koperasiName: string;
   timezone: KoperasiTimezone;
   canEditOrVoid: boolean;
+  aiScanEnabled?: boolean;
+  aiScanCredits?: number;
 };
 
 type DraftItemRow = {
@@ -129,10 +135,21 @@ export default function StbPanel({
   koperasiName,
   timezone,
   canEditOrVoid,
+  aiScanEnabled = false,
+  aiScanCredits = 0,
 }: StbPanelProps) {
   const timezoneLabel = TIMEZONE_LABELS[timezone];
   const [isPending, startTransition] = useTransition();
   const listRequestSeqRef = useRef(0);
+  const doInputRef = useRef<HTMLInputElement>(null);
+  const [isScanningDo, setIsScanningDo] = useState(false);
+  const [scanDoNotice, setScanDoNotice] = useState<string | null>(null);
+  const [creditsRemaining, setCreditsRemaining] = useState(aiScanCredits);
+  const [prevPropCredits, setPrevPropCredits] = useState(aiScanCredits);
+  if (prevPropCredits !== aiScanCredits) {
+    setPrevPropCredits(aiScanCredits);
+    setCreditsRemaining(aiScanCredits);
+  }
 
   const [isFormModalOpen, setIsFormModalOpen] = useState(false);
   const [showOptionalSection, setShowOptionalSection] = useState(false);
@@ -430,6 +447,57 @@ export default function StbPanel({
         );
       }
     });
+  }
+
+  async function handleScanDeliveryOrder(file: File | undefined) {
+    if (!file) return;
+    setIsScanningDo(true);
+    setScanDoNotice(null);
+    setFormError(null);
+    try {
+      const base64Image = await preprocessIdentityImageToGrayscale(file, "kk");
+      const fd = new FormData();
+      fd.set("requestedSlug", koperasiSlug);
+      fd.set("base64Image", base64Image);
+      const res = await scanDeliveryOrderForStbAction(fd);
+      if (!res.success) {
+        setFormError(res.message);
+        return;
+      }
+      setCreditsRemaining(res.data.creditsRemaining);
+      setScanDoNotice(res.message);
+      setFormState((prev) => ({
+        ...prev,
+        noDo: res.data.noDo || prev.noDo,
+        noPo: res.data.noPo || prev.noPo,
+        receivedDate: res.data.receivedDate || prev.receivedDate,
+        senderName: res.data.senderName || prev.senderName,
+        senderAddress: res.data.senderAddress || prev.senderAddress,
+        items:
+          res.data.items.length > 0
+            ? res.data.items.map((item) => ({
+                itemName: item.itemName,
+                specification: item.specification,
+                quantity: String(item.quantity),
+                unit: item.unit,
+                condition: item.condition || DEFAULT_STB_CONDITION,
+                notes: item.notes,
+                expandedDetails: Boolean(item.specification || item.notes),
+              }))
+            : prev.items,
+      }));
+      if (res.data.noDo || res.data.noPo || res.data.senderAddress) {
+        setShowOptionalSection(true);
+      }
+    } catch (err) {
+      setFormError(
+        err instanceof Error
+          ? err.message
+          : "Gagal memindai foto Surat Jalan. Silakan coba lagi.",
+      );
+    } finally {
+      setIsScanningDo(false);
+    }
   }
 
   return (
@@ -768,6 +836,66 @@ export default function StbPanel({
               <input type="hidden" name="koperasiSlug" value={koperasiSlug} />
 
               <div className="flex-1 space-y-3.5 overflow-y-auto overscroll-contain p-4 sm:p-5">
+                {aiScanEnabled && !editingDocId ? (
+                  <div className="space-y-2.5 rounded-2xl border border-brand-border bg-brand-soft/40 p-3.5">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <span className="inline-flex items-center gap-1.5 text-xs font-extrabold uppercase tracking-wider text-brand">
+                        <ScanLine aria-hidden="true" size={14} />
+                        <span>Scan Surat Jalan / DO (AI)</span>
+                      </span>
+                      <span
+                        className={`rounded-full px-2.5 py-0.5 text-[11px] font-bold tabular-nums ${
+                          creditsRemaining > 0
+                            ? "bg-emerald-100 text-emerald-800"
+                            : "bg-amber-100 text-amber-800"
+                        }`}
+                      >
+                        Sisa Kredit: {creditsRemaining}
+                      </span>
+                    </div>
+                    <input
+                      ref={doInputRef}
+                      type="file"
+                      accept="image/*"
+                      capture="environment"
+                      className="hidden"
+                      onChange={(e) => {
+                        const file = e.target.files?.[0];
+                        e.target.value = "";
+                        void handleScanDeliveryOrder(file);
+                      }}
+                    />
+                    <button
+                      type="button"
+                      disabled={isScanningDo || creditsRemaining <= 0}
+                      onClick={() => doInputRef.current?.click()}
+                      className="inline-flex h-11 w-full items-center justify-center gap-2 rounded-xl bg-brand px-4 text-xs font-bold text-white transition hover:bg-brand-hover disabled:cursor-not-allowed disabled:opacity-50"
+                    >
+                      {isScanningDo ? (
+                        <LoaderCircle
+                          aria-hidden="true"
+                          className="animate-spin"
+                          size={15}
+                        />
+                      ) : (
+                        <Camera aria-hidden="true" size={15} />
+                      )}
+                      <span>
+                        {isScanningDo
+                          ? "Memindai Surat Jalan..."
+                          : creditsRemaining <= 0
+                            ? "Kredit AI Scan Habis"
+                            : "Foto / Upload Surat Jalan (1 Kredit)"}
+                      </span>
+                    </button>
+                    {scanDoNotice ? (
+                      <p className="rounded-lg border border-emerald-200 bg-emerald-50 px-3 py-2 text-xs font-semibold text-emerald-900">
+                        {scanDoNotice}
+                      </p>
+                    ) : null}
+                  </div>
+                ) : null}
+
                 {/* Field Inti Kiriman */}
                 <label className="block space-y-1">
                   <span className="text-xs font-bold text-slate-700">

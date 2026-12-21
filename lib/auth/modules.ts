@@ -2,7 +2,8 @@ export type ModuleKey =
   | "dokumen"
   | "subsidi_warga"
   | "bank_jelantah"
-  | "ai_scan";
+  | "ai_scan"
+  | "ai_assistant";
 
 export type EnabledModules = Record<ModuleKey, boolean>;
 
@@ -11,6 +12,7 @@ export const MODULE_KEYS: readonly ModuleKey[] = [
   "subsidi_warga",
   "bank_jelantah",
   "ai_scan",
+  "ai_assistant",
 ] as const;
 
 export const DEFAULT_ENABLED_MODULES: EnabledModules = {
@@ -18,6 +20,7 @@ export const DEFAULT_ENABLED_MODULES: EnabledModules = {
   subsidi_warga: false,
   bank_jelantah: false,
   ai_scan: false,
+  ai_assistant: false,
 };
 
 export const MODULE_META: Record<
@@ -54,7 +57,13 @@ export const MODULE_META: Record<
   ai_scan: {
     label: "AI Scan",
     shortLabel: "AI Scan",
-    subtitle: "OCR KTP/KK berbasis kredit",
+    subtitle: "OCR KTP/KK & Surat Jalan berbasis kredit",
+    phase: 2,
+  },
+  ai_assistant: {
+    label: "AI Asisten",
+    shortLabel: "AI Asisten",
+    subtitle: "Draft pengumuman WA & rekap operasional",
     phase: 2,
   },
 };
