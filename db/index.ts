@@ -1,34 +1,41 @@
-import { drizzle, type NodePgDatabase } from "drizzle-orm/node-postgres";
-import { Pool } from "pg";
+import { neon, Pool } from "@neondatabase/serverless";
+import type { PgTransactionConfig } from "drizzle-orm/pg-core";
+import { drizzle as drizzleHttp } from "drizzle-orm/neon-http";
+import {
+  drizzle as drizzleWs,
+  type NeonDatabase,
+} from "drizzle-orm/neon-serverless";
+import { createLazyNeonDb } from "./client-factory.ts";
 import * as schema from "./schema.ts";
 
-const globalForDb = globalThis as typeof globalThis & {
-  __kdkmpPgPool?: Pool;
-  __kdkmpDrizzleDb?: NodePgDatabase<typeof schema>;
-};
+type WsTx = Parameters<
+  Parameters<NeonDatabase<typeof schema>["transaction"]>[0]
+>[0];
 
-function createPool(): Pool {
-  const newPool = new Pool({
-    connectionString: process.env.DATABASE_URL,
+function createHttpDb(connectionString: string) {
+  const sql = neon(connectionString);
+  return drizzleHttp(sql, { schema });
+}
+
+function createWsPool(connectionString: string): Pool {
+  return new Pool({
+    connectionString,
     connectionTimeoutMillis: 10000,
   });
-
-  newPool.on("error", (err: Error & { code?: string }) => {
-    const code = typeof err.code === "string" ? err.code : "UNKNOWN";
-    console.error(
-      `[db] Unexpected idle pool client error (${err.name}: ${code})`,
-    );
-  });
-
-  return newPool;
 }
 
-export const pool: Pool = globalForDb.__kdkmpPgPool ?? createPool();
-
-export const db: NodePgDatabase<typeof schema> =
-  globalForDb.__kdkmpDrizzleDb ?? drizzle(pool, { schema });
-
-if (process.env.NODE_ENV !== "production") {
-  globalForDb.__kdkmpPgPool = pool;
-  globalForDb.__kdkmpDrizzleDb = db;
+function createWsDb(pool: Pool) {
+  return drizzleWs(pool, { schema });
 }
+
+export const db = createLazyNeonDb<
+  ReturnType<typeof createHttpDb>,
+  Pool,
+  WsTx,
+  PgTransactionConfig
+>({
+  getConnectionString: () => process.env.DATABASE_URL,
+  createHttpDb,
+  createWsPool,
+  createWsDb,
+});

@@ -43,3 +43,9 @@ next-env.d.ts
 
 # git worktrees
 .worktrees/
+
+# cloudflare / opennext
+/.open-next/
+/.wrangler/
+.dev.vars
+cloudflare-env.d.ts
