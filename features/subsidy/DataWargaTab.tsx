@@ -7,10 +7,12 @@ import {
   FileSpreadsheet,
   LoaderCircle,
   Search,
+  Upload,
   UserPlus,
   Users,
 } from "lucide-react";
 import { listManagedBeneficiariesAction } from "./actions";
+import { ImportWargaModal } from "./ImportWargaModal";
 import type { BeneficiaryFilterMode, ManagedBeneficiaryItem } from "./types";
 
 type DataWargaTabProps = {
@@ -19,6 +21,7 @@ type DataWargaTabProps = {
   onAddSingle: () => void;
   onAddFamily: () => void;
   onEdit: (item: ManagedBeneficiaryItem) => void;
+  onImported?: (message: string) => void;
 };
 
 const FILTER_OPTIONS: { id: BeneficiaryFilterMode; label: string }[] = [
@@ -34,6 +37,7 @@ export function DataWargaTab({
   onAddSingle,
   onAddFamily,
   onEdit,
+  onImported,
 }: DataWargaTabProps) {
   const [query, setQuery] = useState("");
   const [filter, setFilter] = useState<BeneficiaryFilterMode>("all");
@@ -41,6 +45,7 @@ export function DataWargaTab({
   const [totalMatched, setTotalMatched] = useState(0);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
+  const [showImportModal, setShowImportModal] = useState(false);
 
   const loadList = useCallback(
     async (nextQuery: string, nextFilter: BeneficiaryFilterMode) => {
@@ -86,6 +91,14 @@ export function DataWargaTab({
           </p>
         </div>
         <div className="flex flex-wrap gap-2">
+          <button
+            className="inline-flex h-11 items-center gap-1.5 rounded-xl border border-slate-300 bg-white px-3.5 text-xs font-bold text-slate-800 hover:bg-slate-50"
+            onClick={() => setShowImportModal(true)}
+            type="button"
+          >
+            <Upload aria-hidden="true" className="h-4 w-4" />
+            <span>Import Excel</span>
+          </button>
           <a
             className="inline-flex h-11 items-center gap-1.5 rounded-xl bg-emerald-700 px-3.5 text-xs font-bold text-white transition-colors hover:bg-emerald-800"
             download
@@ -234,6 +247,18 @@ export function DataWargaTab({
           </table>
         </div>
       )}
+
+      {showImportModal ? (
+        <ImportWargaModal
+          onClose={() => setShowImportModal(false)}
+          onSuccess={(message) => {
+            setShowImportModal(false);
+            onImported?.(message);
+            void loadList(query, filter);
+          }}
+          slug={slug}
+        />
+      ) : null}
     </section>
   );
 }

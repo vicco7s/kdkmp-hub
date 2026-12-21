@@ -12,6 +12,7 @@ import {
   Globe,
   HandCoins,
   Package,
+  QrCode,
   ScanLine,
   Users,
 } from "lucide-react";
@@ -147,6 +148,14 @@ export function SubsidiWorkspaceClient({
           </div>
 
           <div className="flex shrink-0 items-center gap-1.5">
+            <Link
+              className="inline-flex h-9 items-center gap-1 rounded-lg border border-slate-300 bg-white px-2.5 text-xs font-bold text-slate-800 transition-colors hover:bg-slate-50"
+              href={`/k/${slug}/subsidi/poster-qr`}
+              title="Cetak Poster QR Code"
+            >
+              <QrCode aria-hidden="true" className="h-3.5 w-3.5" />
+              <span>QR</span>
+            </Link>
             <button
               className="inline-flex h-9 items-center gap-1 rounded-lg border border-slate-300 bg-white px-2.5 text-xs font-bold text-slate-800 transition-colors hover:bg-slate-50"
               onClick={handleCopyPublicLink}
@@ -260,6 +269,7 @@ export function SubsidiWorkspaceClient({
               initialQuery: "",
             })
           }
+          onImported={showToastAndRefresh}
           refreshKey={wargaRefreshKey}
           slug={slug}
         />

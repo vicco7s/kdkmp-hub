@@ -542,3 +542,75 @@ export async function buildStbWorkbook(input: {
 
   return toUint8Array(await wb.xlsx.writeBuffer());
 }
+
+/* -------------------------------------------------------------------------- */
+/*                 5. Beneficiaries Import Template Workbook                  */
+/* -------------------------------------------------------------------------- */
+
+export async function buildBeneficiaryTemplateWorkbook(
+  koperasiName: string,
+): Promise<Uint8Array> {
+  const wb = new ExcelJS.Workbook();
+  wb.creator = sanitizeExcelText(koperasiName);
+  wb.created = new Date();
+
+  const sheet = wb.addWorksheet("Template Warga");
+  sheet.views = [{ state: "frozen", ySplit: 1 }];
+  const headers = [
+    "NIK",
+    "No. KK",
+    "Nama Lengkap",
+    "RT/RW",
+    "Kategori",
+    "Kuota Dasar",
+  ];
+  styleHeaderRow(sheet.addRow(headers), headers.length);
+
+  const sampleRows: (string | number)[][] = [
+    [
+      "6305041234567890",
+      "6305049999888877",
+      "BUDI SANTOSO",
+      "RT 001 / RW 002",
+      "RUMAH_TANGGA",
+      1,
+    ],
+    [
+      "6305041234567891",
+      "",
+      "SITI AMINAH",
+      "RT 002 / RW 001",
+      "UMKM",
+      3,
+    ],
+  ];
+
+  for (const values of sampleRows) {
+    const r = sheet.addRow(values);
+    styleDataRow(r, headers.length, { textCols: [1, 2] });
+  }
+  autoFitColumns(sheet);
+
+  const guide = wb.addWorksheet("Panduan");
+  guide.addRow(["Panduan Pengisian Template Data Warga"]);
+  guide.getRow(1).font = { bold: true, size: 12, color: { argb: "FF991B1B" } };
+  guide.addRow([]);
+  const tips = [
+    ["1. NIK", "Wajib tepat 16 digit angka (format sel Teks agar tidak berubah jadi E+15)."],
+    ["2. No. KK", "Opsional 16 digit angka. Kosongkan jika warga hanya mendaftar dengan KTP (status KTP Saja)."],
+    ["3. Nama Lengkap", "Wajib diisi, maksimal 120 karakter."],
+    ["4. RT/RW", "Wajib diisi, contoh: RT 001 / RW 002."],
+    ["5. Kategori", "Isi RUMAH_TANGGA atau UMKM (default RUMAH_TANGGA)."],
+    ["6. Kuota Dasar", "Angka bulat 1 sampai 100 (default 1)."],
+    ["7. Batas Import", "Maksimal 2.000 baris per file .xlsx (ukuran maks. 2 MB)."],
+    ["8. Baris Contoh", "Hapus atau ganti 2 baris contoh di sheet 'Template Warga' sebelum diunggah."],
+  ];
+  for (const [col, desc] of tips) {
+    const r = guide.addRow([col, desc]);
+    r.getCell(1).font = { bold: true, size: 10 };
+    r.getCell(2).font = { size: 10 };
+  }
+  autoFitColumns(guide, 18, 72);
+
+  return toUint8Array(await wb.xlsx.writeBuffer());
+}

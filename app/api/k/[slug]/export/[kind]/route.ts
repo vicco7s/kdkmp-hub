@@ -28,6 +28,7 @@ import type { BeneficiaryFilterMode } from "@/features/subsidy/types";
 import { requireKoperasiActionAccess } from "@/lib/auth/guards";
 import type { ModuleKey } from "@/lib/auth/modules";
 import {
+  buildBeneficiaryTemplateWorkbook,
   buildBeneficiariesWorkbook,
   buildJelantahWorkbook,
   buildStbWorkbook,
@@ -35,11 +36,12 @@ import {
 } from "@/lib/export/excel";
 import { isValidUuid } from "@/lib/format";
 
-type ExportKind = "subsidi-lpj" | "warga" | "jelantah" | "stb";
+type ExportKind = "subsidi-lpj" | "warga" | "warga-template" | "jelantah" | "stb";
 
 const EXPORT_MODULE_MAP: Record<ExportKind, ModuleKey> = {
   "subsidi-lpj": "subsidi_warga",
   warga: "subsidi_warga",
+  "warga-template": "subsidi_warga",
   jelantah: "bank_jelantah",
   stb: "dokumen",
 };
@@ -50,6 +52,7 @@ function isExportKind(raw: string): raw is ExportKind {
   return (
     raw === "subsidi-lpj" ||
     raw === "warga" ||
+    raw === "warga-template" ||
     raw === "jelantah" ||
     raw === "stb"
   );
@@ -96,6 +99,11 @@ export async function GET(
   const dateStamp = new Date().toISOString().slice(0, 10);
 
   try {
+    if (kind === "warga-template") {
+      const bytes = await buildBeneficiaryTemplateWorkbook(koperasi.name);
+      return xlsxResponse(bytes, `template-data-warga-${koperasi.slug}.xlsx`);
+    }
+
     if (kind === "subsidi-lpj") {
       const startDate = searchParams.get("startDate") ?? "";
       const endDate = searchParams.get("endDate") ?? "";
