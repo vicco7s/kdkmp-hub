@@ -23,8 +23,10 @@ const nextConfig: NextConfig = {
   images: {
     unoptimized: true,
   },
-  cacheComponents: true,
-  partialPrefetching: true,
+  // Disabled for Cloudflare Workers (`workerd`) compatibility: Cache Components
+  // trigger `setTimeout()` hangs in @opennextjs/cloudflare (PR #1318).
+  // Keep `partialPrefetching` omitted because Next.js requires `cacheComponents: true` for it.
+  cacheComponents: false,
   experimental: {
     serverActions: {
       bodySizeLimit: "2mb",

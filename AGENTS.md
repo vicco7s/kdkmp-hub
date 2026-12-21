@@ -23,7 +23,7 @@ These rules complement the Next.js blocks above and are mandatory across all tas
 ### 1. Next.js 16 Conventions
 - Read the relevant documentation under `node_modules/next/dist/docs/` before writing or modifying `page.tsx`, `layout.tsx`, `route.ts`, `proxy.ts`, or Server Actions.
 - Always `await` dynamic request APIs: `params`, `searchParams`, `cookies()`, and `headers()`.
-- `cacheComponents: true` is enabled in `next.config.ts`. **Never** write `export const dynamic = "force-dynamic"`. Wrap dynamic Server Components that read session/DB/request data in `<Suspense>` and call `await connection()` when per-request rendering is required.
+- `cacheComponents: false` in `next.config.ts` is intentionally disabled for Cloudflare Workers (`workerd` / `@opennextjs/cloudflare`) compatibility (Cache Components trigger `setTimeout()` request hangs on Workers). Keep `partialPrefetching` omitted (Next.js rejects it without `cacheComponents: true`). Still wrap dynamic Server Components that read session/DB/request data in `<Suspense>` and call `await connection()` when per-request rendering is required, and avoid `export const dynamic = "force-dynamic"`.
 - Use `proxy.ts` for request/auth routing guards (do **not** create `middleware.ts`).
 
 ### 2. Toolchain, Language & Modularity
