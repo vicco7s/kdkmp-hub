@@ -3,11 +3,15 @@
 import { useEffect, useState } from "react";
 import {
   CheckCircle2,
+  Coins,
   Droplets,
   Gift,
+  History,
   LoaderCircle,
   Search,
 } from "lucide-react";
+import type { KoperasiTimezone } from "@/lib/auth/modules";
+import { formatDateTimeIndonesia } from "@/lib/format";
 import {
   recordJelantahDepositAction,
   redeemJelantahRewardAction,
@@ -16,27 +20,38 @@ import {
 import {
   calculateDepositPoints,
   evaluateRedeemEligibility,
+  formatLiters,
   formatPoints,
   parseLitersInput,
 } from "./helpers";
 import type {
+  JelantahLedgerEntry,
   JelantahMemberResult,
   JelantahRewardItem,
   JelantahSettingsData,
+  JelantahSummaryStats,
 } from "./types";
 
 type SetorTukarTabProps = {
   slug: string;
+  timezone: KoperasiTimezone;
   settings: JelantahSettingsData;
   rewards: JelantahRewardItem[];
+  summary: JelantahSummaryStats;
+  recentEntries: JelantahLedgerEntry[];
   onChanged: (message: string) => void;
+  onOpenBukuBesar: () => void;
 };
 
 export function SetorTukarTab({
   slug,
+  timezone,
   settings,
   rewards,
+  summary,
+  recentEntries,
   onChanged,
+  onOpenBukuBesar,
 }: SetorTukarTabProps) {
   const [query, setQuery] = useState("");
   const [members, setMembers] = useState<JelantahMemberResult[]>([]);
@@ -151,17 +166,48 @@ export function SetorTukarTab({
     }
   }
 
+  const latestActiveEntries = recentEntries
+    .filter((entry) => !entry.voidedAt)
+    .slice(0, 4);
+
   return (
-    <div className="space-y-5">
-      <section className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm sm:p-5">
-        <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
-          <p className="text-xs font-bold uppercase tracking-wider text-slate-500">
-            1. Cari Warga / Nasabah Jelantah
+    <div className="space-y-4">
+      <div className="grid grid-cols-2 gap-2.5 sm:gap-3">
+        <div className="rounded-2xl border border-slate-200 bg-white p-3.5 shadow-sm sm:p-4">
+          <div className="flex items-center justify-between gap-2 text-slate-500">
+            <span className="text-[11px] font-bold sm:text-xs">
+              Tangki Gudang
+            </span>
+            <Droplets
+              aria-hidden="true"
+              className="h-4 w-4 shrink-0 text-emerald-600"
+            />
+          </div>
+          <p className="mt-1.5 text-xl font-extrabold tabular-nums text-slate-900 sm:text-2xl">
+            {formatLiters(summary.warehouseLiters)}
           </p>
-          <span className="rounded-full bg-emerald-100 px-2.5 py-0.5 text-[11px] font-bold text-emerald-800">
-            Kurs: {formatPoints(settings.pointsPerLiter)} / L
-          </span>
         </div>
+
+        <div className="rounded-2xl border border-slate-200 bg-white p-3.5 shadow-sm sm:p-4">
+          <div className="flex items-center justify-between gap-2 text-slate-500">
+            <span className="text-[11px] font-bold sm:text-xs">
+              Poin Beredar
+            </span>
+            <Coins
+              aria-hidden="true"
+              className="h-4 w-4 shrink-0 text-brand"
+            />
+          </div>
+          <p className="mt-1.5 text-xl font-extrabold tabular-nums text-slate-900 sm:text-2xl">
+            {summary.circulatingPoints.toLocaleString("id-ID")}
+          </p>
+        </div>
+      </div>
+
+      <section className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm sm:p-5">
+        <p className="mb-3 text-xs font-bold uppercase tracking-wider text-slate-500">
+          Cari Warga / Nasabah Jelantah
+        </p>
 
         <div className="relative">
           <span className="pointer-events-none absolute inset-y-0 left-0 flex items-center pl-3.5 text-slate-500">
@@ -371,6 +417,64 @@ export function SetorTukarTab({
             )}
           </section>
         </div>
+      ) : members.length === 0 ? (
+        <section className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm sm:p-5">
+          <div className="mb-3 flex items-center justify-between gap-2">
+            <div className="flex items-center gap-2">
+              <History aria-hidden="true" className="h-4 w-4 text-slate-500" />
+              <h2 className="text-sm font-extrabold text-slate-900">
+                Mutasi Terakhir
+              </h2>
+            </div>
+            <button
+              className="text-xs font-bold text-brand hover:underline"
+              onClick={onOpenBukuBesar}
+              type="button"
+            >
+              Lihat Semua
+            </button>
+          </div>
+
+          {latestActiveEntries.length === 0 ? (
+            <div className="rounded-xl border border-dashed border-slate-300 bg-slate-50 px-4 py-6 text-center">
+              <p className="text-sm font-semibold text-slate-700">
+                Belum ada setoran atau penukaran poin.
+              </p>
+              <p className="mt-1 text-xs text-slate-500">
+                Cari nama atau NIK warga di atas untuk mulai mencatat transaksi.
+              </p>
+            </div>
+          ) : (
+            <ul className="divide-y divide-slate-100">
+              {latestActiveEntries.map((entry) => (
+                <li
+                  className="flex items-center justify-between gap-3 py-2.5 first:pt-0 last:pb-0"
+                  key={entry.id}
+                >
+                  <div className="min-w-0">
+                    <p className="truncate text-sm font-bold text-slate-900">
+                      {entry.fullName}
+                    </p>
+                    <p className="truncate text-xs text-slate-500">
+                      {entry.entryType === "DEPOSIT"
+                        ? `Setoran ${formatLiters(entry.liters ?? 0)}`
+                        : `Tukar ${entry.rewardQty ?? 1}x ${entry.rewardItemName ?? "Barang"}`}{" "}
+                      · {formatDateTimeIndonesia(entry.createdAt, timezone)}
+                    </p>
+                  </div>
+                  <span
+                    className={`shrink-0 text-xs font-extrabold tabular-nums ${
+                      entry.points > 0 ? "text-emerald-700" : "text-red-700"
+                    }`}
+                  >
+                    {entry.points > 0 ? "+" : ""}
+                    {entry.points.toLocaleString("id-ID")}
+                  </span>
+                </li>
+              ))}
+            </ul>
+          )}
+        </section>
       ) : null}
     </div>
   );

@@ -10,6 +10,7 @@ import {
   Truck,
 } from "lucide-react";
 import type { KoperasiTimezone } from "@/lib/auth/modules";
+import { formatPoints } from "./helpers";
 import { BukuBesarTab } from "./BukuBesarTab";
 import { KatalogTarifTab } from "./KatalogTarifTab";
 import { PengepulTab } from "./PengepulTab";
@@ -54,15 +55,20 @@ export function JelantahWorkspaceClient({
   }
 
   return (
-    <div className="space-y-5">
+    <div className="space-y-4">
       <div>
-        <p className="text-xs font-extrabold uppercase tracking-wider text-brand">
-          Modul KDKMP
-        </p>
+        <div className="flex items-center justify-between gap-2">
+          <p className="text-xs font-extrabold uppercase tracking-wider text-brand">
+            Modul KDKMP
+          </p>
+          <span className="inline-flex h-7 shrink-0 items-center rounded-full border border-emerald-200 bg-emerald-50 px-2.5 text-[11px] font-bold text-emerald-800">
+            Kurs: {formatPoints(initialData.settings.pointsPerLiter)}/L
+          </span>
+        </div>
         <h1 className="mt-1 text-2xl font-extrabold tracking-tight text-slate-900 sm:text-3xl">
           Bank Jelantah
         </h1>
-        <p className="mt-1 text-sm text-slate-600">
+        <p className="mt-1 text-xs text-slate-600 sm:text-sm">
           Tabungan poin minyak jelantah, penukaran barang, dan penjualan ke
           pengepul untuk {koperasiName}.
         </p>
@@ -89,7 +95,7 @@ export function JelantahWorkspaceClient({
 
       <nav
         aria-label="Navigasi sub-tab Bank Jelantah"
-        className="flex gap-1.5 overflow-x-auto rounded-2xl border border-slate-200 bg-white p-1.5 shadow-sm"
+        className="grid grid-cols-2 gap-1.5 rounded-2xl border border-slate-200 bg-white p-1.5 shadow-sm sm:grid-cols-4"
       >
         {SUB_TABS.map((tab) => {
           const Icon = tab.icon;
@@ -97,7 +103,7 @@ export function JelantahWorkspaceClient({
           return (
             <button
               aria-current={active ? "page" : undefined}
-              className={`inline-flex shrink-0 items-center gap-2 rounded-xl px-4 py-2.5 text-sm font-bold transition-colors ${
+              className={`inline-flex items-center justify-center gap-1.5 rounded-xl px-3 py-2.5 text-xs font-bold transition-colors sm:gap-2 sm:px-4 sm:text-sm ${
                 active
                   ? "bg-brand text-brand-foreground shadow-sm"
                   : "text-slate-600 hover:bg-slate-100 hover:text-slate-900"
@@ -106,8 +112,8 @@ export function JelantahWorkspaceClient({
               onClick={() => setActiveTab(tab.id)}
               type="button"
             >
-              <Icon aria-hidden="true" className="h-4 w-4" />
-              <span>{tab.label}</span>
+              <Icon aria-hidden="true" className="h-4 w-4 shrink-0" />
+              <span className="truncate">{tab.label}</span>
             </button>
           );
         })}
@@ -116,9 +122,13 @@ export function JelantahWorkspaceClient({
       {activeTab === "setor" ? (
         <SetorTukarTab
           onChanged={handleChanged}
+          onOpenBukuBesar={() => setActiveTab("buku")}
+          recentEntries={initialData.recentEntries}
           rewards={initialData.rewards}
           settings={initialData.settings}
           slug={slug}
+          summary={initialData.summary}
+          timezone={timezone}
         />
       ) : null}
 
