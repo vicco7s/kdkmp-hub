@@ -172,45 +172,45 @@ export function SetorTukarTab({
 
   return (
     <div className="space-y-4">
-      <div className="grid grid-cols-2 gap-2.5 sm:gap-3">
-        <div className="rounded-2xl border border-slate-200 bg-white p-3.5 shadow-sm sm:p-4">
-          <div className="flex items-center justify-between gap-2 text-slate-500">
-            <span className="text-[11px] font-bold sm:text-xs">
+      <div className="grid grid-cols-2 gap-3 rounded-3xl bg-brand p-5 text-white shadow-hero-lg sm:p-6">
+        <div className="rounded-2xl bg-white/8 p-3.5 sm:p-4">
+          <div className="flex items-center justify-between gap-2 text-white/75">
+            <span className="text-[11px] font-medium sm:text-xs">
               Tangki Gudang
             </span>
             <Droplets
               aria-hidden="true"
-              className="h-4 w-4 shrink-0 text-emerald-600"
+              className="h-4 w-4 shrink-0 text-brand-accent"
             />
           </div>
-          <p className="mt-1.5 text-xl font-extrabold tabular-nums text-slate-900 sm:text-2xl">
+          <p className="mt-2 text-2xl font-bold tabular-nums tracking-tight text-white sm:text-3xl">
             {formatLiters(summary.warehouseLiters)}
           </p>
         </div>
 
-        <div className="rounded-2xl border border-slate-200 bg-white p-3.5 shadow-sm sm:p-4">
-          <div className="flex items-center justify-between gap-2 text-slate-500">
-            <span className="text-[11px] font-bold sm:text-xs">
+        <div className="rounded-2xl bg-white/8 p-3.5 sm:p-4">
+          <div className="flex items-center justify-between gap-2 text-white/75">
+            <span className="text-[11px] font-medium sm:text-xs">
               Poin Beredar
             </span>
             <Coins
               aria-hidden="true"
-              className="h-4 w-4 shrink-0 text-brand"
+              className="h-4 w-4 shrink-0 text-brand-accent"
             />
           </div>
-          <p className="mt-1.5 text-xl font-extrabold tabular-nums text-slate-900 sm:text-2xl">
+          <p className="mt-2 text-2xl font-bold tabular-nums tracking-tight text-brand-accent sm:text-3xl">
             {summary.circulatingPoints.toLocaleString("id-ID")}
           </p>
         </div>
       </div>
 
-      <section className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm sm:p-5">
-        <p className="mb-3 text-xs font-bold uppercase tracking-wider text-slate-500">
+      <section className="rounded-3xl border border-line bg-white p-4 shadow-card sm:p-6">
+        <p className="mb-3 text-sm font-bold text-ink">
           Cari Warga / Nasabah Jelantah
         </p>
 
         <div className="relative">
-          <span className="pointer-events-none absolute inset-y-0 left-0 flex items-center pl-3.5 text-slate-500">
+          <span className="pointer-events-none absolute inset-y-0 left-0 flex items-center pl-4 text-ink-subtle">
             {searching ? (
               <LoaderCircle
                 aria-hidden="true"
@@ -222,7 +222,7 @@ export function SetorTukarTab({
           </span>
           <input
             aria-label="Cari nasabah berdasarkan nama atau NIK"
-            className="h-12 w-full rounded-xl border border-slate-300 bg-slate-50/70 pl-11 pr-4 text-sm font-medium text-slate-900 outline-none placeholder:text-slate-500 focus:border-brand focus:bg-white focus:ring-2 focus:ring-brand/20"
+            className="h-12 w-full rounded-2xl border border-transparent bg-field pl-11 pr-4 text-sm font-medium text-ink outline-none placeholder:text-ink-placeholder focus:border-brand focus:bg-white focus:ring-2 focus:ring-brand/15"
             onChange={(e) => {
               const val = e.target.value;
               setQuery(val);

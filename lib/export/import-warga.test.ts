@@ -40,4 +40,33 @@ describe("parseBeneficiariesExcelBuffer", () => {
     assert.equal(result.validRows[0]?.rawNoKk, "6305049999888877");
     assert.equal(result.validRows[0]?.category, "UMKM");
   });
+
+  it("rejects non-ZIP payloads before ExcelJS parsing", async () => {
+    const result = await parseBeneficiariesExcelBuffer(
+      new TextEncoder().encode("not an xlsx archive"),
+    );
+    assert.equal(result.totalRows, 0);
+    assert.equal(result.validRows.length, 0);
+    assert.equal(result.errors.length, 1);
+  });
+
+  it("rejects forged zip-bomb headers before ExcelJS parsing", async () => {
+    const buf = new Uint8Array(30 + 46 + 22);
+    const view = new DataView(buf.buffer);
+    buf[0] = 0x50;
+    buf[1] = 0x4b;
+    buf[2] = 0x03;
+    buf[3] = 0x04;
+    view.setUint32(30, 0x02014b50, true);
+    view.setUint32(30 + 24, 100 * 1024 * 1024, true); // 100 MB claimed
+    view.setUint32(30 + 46, 0x06054b50, true);
+    view.setUint16(30 + 46 + 10, 1, true);
+    view.setUint32(30 + 46 + 12, 46, true);
+    view.setUint32(30 + 46 + 16, 30, true);
+
+    const result = await parseBeneficiariesExcelBuffer(buf);
+    assert.equal(result.totalRows, 0);
+    assert.equal(result.validRows.length, 0);
+    assert.equal(result.errors.length, 1);
+  });
 });

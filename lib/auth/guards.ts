@@ -344,6 +344,7 @@ export async function resolveAuthStateForSessionUser(sessionUser: {
   id: string;
   email: string;
   name?: string | null;
+  emailVerified?: boolean | null;
 }): Promise<{
   user: AuthenticatedUser;
   decision: AuthResolutionDecision;
@@ -456,7 +457,7 @@ export async function resolveAuthStateForSessionUser(sessionUser: {
       .limit(1);
     hasDisabledMembership = disabledRows.length > 0;
 
-    if (!hasDisabledMembership) {
+    if (!hasDisabledMembership && sessionUser.emailVerified === true) {
       const [inviteRow] = await db
         .select({
           inviteId: koperasiInvites.id,

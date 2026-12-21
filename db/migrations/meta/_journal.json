@@ -22,6 +22,20 @@
       "when": 1797775837222,
       "tag": "0002_dashing_edwin_jarvis",
       "breakpoints": true
+    },
+    {
+      "idx": 3,
+      "version": "7",
+      "when": 1797840086548,
+      "tag": "0003_low_typhoid_mary",
+      "breakpoints": true
+    },
+    {
+      "idx": 4,
+      "version": "7",
+      "when": 1797843554202,
+      "tag": "0004_loving_black_panther",
+      "breakpoints": true
     }
   ]
 }

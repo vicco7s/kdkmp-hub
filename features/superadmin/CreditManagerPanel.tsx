@@ -137,22 +137,19 @@ export function CreditManagerPanel({
       {/* Header */}
       <div className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
         <div>
-          <p className="text-xs font-extrabold uppercase tracking-wider text-brand">
-            Panel Superadmin
-          </p>
-          <h1 className="mt-1 text-2xl font-extrabold tracking-tight text-slate-900 sm:text-3xl">
+          <h1 className="text-2xl font-bold tracking-tight text-ink sm:text-3xl">
             Kredit AI Scan
           </h1>
-          <p className="mt-1 text-sm text-slate-600">
+          <p className="mt-1 text-sm text-ink-muted">
             Pantau saldo per KDKMP, lakukan top-up atau koreksi, dan audit buku
             besar transaksi permanen.
           </p>
         </div>
 
-        <div className="inline-flex items-center gap-2 rounded-2xl border border-brand-border bg-brand-soft px-4 py-2.5 text-brand">
-          <Sparkles aria-hidden="true" className="h-4 w-4" />
-          <span className="text-xs font-semibold">Total Saldo Platform:</span>
-          <span className="text-lg font-extrabold tabular-nums">
+        <div className="inline-flex items-center gap-2.5 rounded-full bg-brand px-5 py-2.5 text-white shadow-hero">
+          <Sparkles aria-hidden="true" className="h-4 w-4 text-brand-accent" />
+          <span className="text-xs font-medium text-white/80">Total Saldo Platform:</span>
+          <span className="text-lg font-bold tabular-nums text-brand-accent">
             {totalCredits.toLocaleString("id-ID")}
           </span>
         </div>
@@ -220,10 +217,10 @@ export function CreditManagerPanel({
               return (
                 <article
                   key={item.id}
-                  className={`flex flex-col justify-between rounded-2xl border bg-white p-4 shadow-sm transition-colors sm:p-5 ${
+                  className={`flex flex-col justify-between rounded-3xl border bg-white p-5 shadow-card-sm transition-colors ${
                     isSelected
                       ? "border-brand ring-2 ring-brand/15"
-                      : "border-slate-200"
+                      : "border-line"
                   }`}
                 >
                   <div>

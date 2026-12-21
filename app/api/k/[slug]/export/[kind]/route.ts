@@ -35,6 +35,7 @@ import {
   buildSubsidyLpjWorkbook,
 } from "@/lib/export/excel";
 import { isValidUuid } from "@/lib/format";
+import { consumeRateLimit } from "@/lib/security/rate-limit";
 
 type ExportKind = "subsidi-lpj" | "warga" | "warga-template" | "jelantah" | "stb";
 
@@ -84,12 +85,31 @@ export async function GET(
 
   const access = await requireKoperasiActionAccess({
     requestedSlug: slug,
+    requiredRole: kind === "warga" || kind === "subsidi-lpj" ? "ADMIN" : undefined,
     requiredModule: EXPORT_MODULE_MAP[kind],
   });
   if (!access.ok) {
     return NextResponse.json(
       { error: access.response.message },
       { status: 403 },
+    );
+  }
+
+  const rate = await consumeRateLimit({
+    key: `export:${access.ctx.user.userId}`,
+    maxRequests: 10,
+    windowMs: 5 * 60_000,
+  });
+  if (!rate.allowed) {
+    return NextResponse.json(
+      {
+        error:
+          "Terlalu banyak permintaan unduhan. Silakan tunggu beberapa menit lalu coba lagi.",
+      },
+      {
+        status: 429,
+        headers: { "Retry-After": String(rate.retryAfterSeconds) },
+      },
     );
   }
 

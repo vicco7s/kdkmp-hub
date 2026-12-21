@@ -85,19 +85,19 @@ export function PublicQuotaChecker({
   return (
     <section
       aria-labelledby="public-quota-title"
-      className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm"
+      className="overflow-hidden rounded-3xl border border-line bg-white shadow-card-lg"
     >
-      <div className="flex items-center justify-between gap-2 bg-brand px-5 py-3 text-brand-foreground">
+      <div className="flex items-center justify-between gap-2 bg-brand px-5 py-3.5 text-white">
         <div className="flex items-center gap-2">
-          <span aria-hidden="true" className="size-2 rounded-full bg-amber-300" />
+          <span aria-hidden="true" className="size-2 rounded-full bg-brand-accent" />
           <h2
-            className="text-xs font-extrabold uppercase tracking-wider"
+            className="text-xs font-bold uppercase tracking-wider"
             id="public-quota-title"
           >
             Cek Kuota Mandiri
           </h2>
         </div>
-        <span className="rounded-full bg-white/15 px-2.5 py-0.5 text-[11px] font-semibold">
+        <span className="rounded-full bg-brand-accent px-2.5 py-0.5 text-[11px] font-bold text-brand">
           Layanan Warga
         </span>
       </div>
@@ -202,6 +202,9 @@ export function PublicQuotaChecker({
                 <h3 className="mt-0.5 text-lg font-extrabold text-slate-900">
                   {result.fullName}
                 </h3>
+                <p className="font-mono text-xs font-semibold tracking-wider text-slate-500">
+                  NIK: {result.nikMasked}
+                </p>
                 <p className="text-sm font-medium text-slate-600">
                   {result.rtRw} •{" "}
                   {result.category === "UMKM" ? "UMKM" : "Rumah Tangga"}

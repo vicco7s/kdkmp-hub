@@ -57,61 +57,56 @@ async function PengaturanContent({
     <div className="space-y-6">
       {/* Header */}
       <div>
-        <p className="text-xs font-extrabold uppercase tracking-wider text-brand">
-          Profil &amp; Akun
-        </p>
-        <h1 className="mt-1 text-2xl font-extrabold tracking-tight text-slate-900 sm:text-3xl">
+        <h1 className="text-2xl font-bold tracking-tight text-ink sm:text-3xl">
           Pengaturan
         </h1>
-        <p className="mt-1 text-sm text-slate-600">
+        <p className="mt-1 text-sm text-ink-muted">
           Lihat identitas resmi KDKMP, status modul aktif, serta kelola keamanan
           password akun Anda.
         </p>
       </div>
 
       {/* Read-only KDKMP Profile Card */}
-      <section className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm sm:p-6">
-        <div className="flex flex-col gap-4 border-b border-slate-100 pb-5 sm:flex-row sm:items-center sm:justify-between">
+      <section className="rounded-3xl border border-line bg-white p-5 shadow-card sm:p-6">
+        <div className="flex flex-col gap-4 border-b border-line-soft pb-5 sm:flex-row sm:items-center sm:justify-between">
           <div className="flex min-w-0 items-center gap-4">
-            <span className="grid size-16 shrink-0 place-items-center overflow-hidden rounded-2xl border border-slate-200 bg-white p-1.5 shadow-2xs">
-              {/* eslint-disable-next-line @next/next/no-img-element */}
-              <img
-                src={logoSrc}
-                alt={`Logo ${koperasi.name}`}
-                width={56}
-                height={56}
-                referrerPolicy="no-referrer"
-                className="size-full object-contain"
-              />
-            </span>
+            {/* eslint-disable-next-line @next/next/no-img-element */}
+            <img
+              src={logoSrc}
+              alt={`Logo ${koperasi.name}`}
+              width={64}
+              height={64}
+              referrerPolicy="no-referrer"
+              className="size-16 shrink-0 object-contain"
+            />
             <div className="min-w-0">
               <div className="flex flex-wrap items-center gap-2">
-                <h2 className="truncate text-lg font-extrabold text-slate-900 sm:text-xl">
+                <h2 className="truncate text-lg font-bold text-ink sm:text-xl">
                   {koperasi.name}
                 </h2>
                 <span
-                  className={`rounded-full border px-2.5 py-0.5 text-[11px] font-bold ${
+                  className={`rounded-full px-2.5 py-0.5 text-[11px] font-bold ${
                     koperasi.isActive
-                      ? "border-emerald-200 bg-emerald-50 text-emerald-800"
-                      : "border-amber-200 bg-amber-50 text-amber-800"
+                      ? "bg-brand-soft text-brand"
+                      : "bg-amber-100 text-amber-900"
                   }`}
                 >
                   {koperasi.isActive ? "Aktif" : "Nonaktif"}
                 </span>
               </div>
-              <p className="mt-0.5 font-mono text-xs text-slate-500">
+              <p className="mt-0.5 font-mono text-xs text-ink-subtle">
                 /k/{koperasi.slug}
               </p>
             </div>
           </div>
 
           {showAiCredits ? (
-            <div className="shrink-0 rounded-2xl border border-brand-border bg-brand-soft px-4 py-3 sm:text-right">
-              <p className="inline-flex items-center gap-1.5 text-xs font-semibold text-brand">
-                <Sparkles aria-hidden="true" className="h-3.5 w-3.5" />
+            <div className="shrink-0 rounded-2xl bg-brand px-5 py-3 text-white sm:text-right">
+              <p className="inline-flex items-center gap-1.5 text-xs font-medium text-white/80">
+                <Sparkles aria-hidden="true" className="h-3.5 w-3.5 text-brand-accent" />
                 <span>Saldo Kredit AI Scan</span>
               </p>
-              <p className="mt-0.5 text-2xl font-extrabold tabular-nums text-brand">
+              <p className="mt-0.5 text-2xl font-bold tabular-nums text-brand-accent">
                 {koperasi.aiScanCredits.toLocaleString("id-ID")}
               </p>
             </div>
@@ -119,12 +114,12 @@ async function PengaturanContent({
         </div>
 
         <dl className="mt-5 grid grid-cols-1 gap-4 sm:grid-cols-2">
-          <div className="rounded-xl border border-slate-100 bg-slate-50/70 p-4">
-            <dt className="flex items-center gap-1.5 text-xs font-semibold text-slate-500">
-              <MapPin aria-hidden="true" className="h-3.5 w-3.5 text-slate-400" />
+          <div className="rounded-2xl bg-canvas p-4">
+            <dt className="flex items-center gap-1.5 text-xs font-semibold text-ink-muted">
+              <MapPin aria-hidden="true" className="h-3.5 w-3.5 text-ink-subtle" />
               <span>Alamat</span>
             </dt>
-            <dd className="mt-1 text-sm font-medium text-slate-900">
+            <dd className="mt-1 text-sm font-medium text-ink">
               {koperasi.address.trim() || "Belum diisi"}
             </dd>
           </div>

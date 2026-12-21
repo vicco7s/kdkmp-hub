@@ -107,58 +107,55 @@ export function SubsidiWorkspaceClient({
 
   return (
     <div className="space-y-4">
-      <div className="space-y-3">
-        <div>
-          <div className="flex items-center justify-between gap-2">
-            <p className="text-xs font-extrabold uppercase tracking-wider text-brand">
-              Modul KDKMP
+      <div className="space-y-3.5">
+        <div className="flex flex-wrap items-start justify-between gap-3">
+          <div>
+            <h1 className="text-2xl font-bold tracking-tight text-ink sm:text-3xl">
+              Subsidi &amp; Warga
+            </h1>
+            <p className="mt-1 text-xs text-ink-muted sm:text-sm">
+              Pendataan warga, batch stok, dan penyaluran subsidi untuk{" "}
+              {koperasiName}.
             </p>
-            <div className="flex shrink-0 items-center gap-1.5">
-              {aiAssistantEnabled ? (
-                <button
-                  className="inline-flex h-7 items-center gap-1 rounded-full border border-brand-border bg-brand-soft px-2.5 text-[11px] font-bold text-brand transition-colors hover:bg-brand-border/30"
-                  onClick={() => setShowAssistantModal(true)}
-                  type="button"
-                >
-                  <Sparkles aria-hidden="true" className="h-3.5 w-3.5" />
-                  <span>AI Asisten</span>
-                </button>
-              ) : null}
-              {aiScanEnabled ? (
-                <span
-                  className={`inline-flex h-7 shrink-0 items-center gap-1 rounded-full border px-2.5 text-[11px] font-bold ${
-                    creditsRemaining > 0
-                      ? "border-emerald-200 bg-emerald-50 text-emerald-800"
-                      : "border-amber-200 bg-amber-50 text-amber-800"
-                  }`}
-                >
-                  <ScanLine aria-hidden="true" className="h-3.5 w-3.5" />
-                  <span className="tabular-nums">
-                    Kredit AI: {creditsRemaining}
-                  </span>
-                </span>
-              ) : null}
-            </div>
           </div>
-          <h1 className="mt-1 text-2xl font-extrabold tracking-tight text-slate-900 sm:text-3xl">
-            Subsidi & Warga
-          </h1>
-          <p className="mt-1 text-xs text-slate-600 sm:text-sm">
-            Pendataan warga, batch stok, dan penyaluran subsidi untuk{" "}
-            {koperasiName}.
-          </p>
+          <div className="flex shrink-0 items-center gap-1.5">
+            {aiAssistantEnabled ? (
+              <button
+                className="inline-flex h-9 items-center gap-1.5 rounded-full bg-brand px-3.5 text-xs font-semibold text-white transition-colors hover:bg-brand-hover"
+                onClick={() => setShowAssistantModal(true)}
+                type="button"
+              >
+                <Sparkles aria-hidden="true" className="h-3.5 w-3.5 text-brand-accent" />
+                <span>AI Asisten</span>
+              </button>
+            ) : null}
+            {aiScanEnabled ? (
+              <span
+                className={`inline-flex h-9 shrink-0 items-center gap-1.5 rounded-full px-3.5 text-xs font-bold ${
+                  creditsRemaining > 0
+                    ? "bg-brand-soft text-brand"
+                    : "bg-amber-100 text-amber-900"
+                }`}
+              >
+                <ScanLine aria-hidden="true" className="h-3.5 w-3.5" />
+                <span className="tabular-nums">
+                  Kredit AI: {creditsRemaining}
+                </span>
+              </span>
+            ) : null}
+          </div>
         </div>
 
-        <div className="flex items-center justify-between gap-2 rounded-xl border border-slate-200 bg-white px-3.5 py-2.5 shadow-2xs">
-          <div className="flex min-w-0 items-center gap-2">
-            <span className="grid size-8 shrink-0 place-items-center rounded-lg bg-slate-100 text-slate-600">
+        <div className="flex items-center justify-between gap-2 rounded-3xl border border-line bg-white px-4 py-3 shadow-card-sm">
+          <div className="flex min-w-0 items-center gap-2.5">
+            <span className="grid size-9 shrink-0 place-items-center rounded-2xl bg-field text-brand">
               <Globe aria-hidden="true" className="h-4 w-4" />
             </span>
             <div className="min-w-0">
-              <p className="text-[10px] font-bold uppercase tracking-wider text-slate-500">
+              <p className="text-[11px] font-semibold text-ink-subtle">
                 Portal Publik
               </p>
-              <p className="truncate font-mono text-xs font-semibold text-slate-700">
+              <p className="truncate font-mono text-xs font-semibold text-ink">
                 /desa/{slug}
               </p>
             </div>
@@ -166,7 +163,7 @@ export function SubsidiWorkspaceClient({
 
           <div className="flex shrink-0 items-center gap-1.5">
             <Link
-              className="inline-flex h-9 items-center gap-1 rounded-lg border border-slate-300 bg-white px-2.5 text-xs font-bold text-slate-800 transition-colors hover:bg-slate-50"
+              className="inline-flex h-9 items-center gap-1 rounded-full bg-field px-3 text-xs font-semibold text-ink transition-colors hover:bg-field-hover"
               href={`/k/${slug}/subsidi/poster-qr`}
               title="Cetak Poster QR Code"
             >
@@ -174,19 +171,19 @@ export function SubsidiWorkspaceClient({
               <span>QR</span>
             </Link>
             <button
-              className="inline-flex h-9 items-center gap-1 rounded-lg border border-slate-300 bg-white px-2.5 text-xs font-bold text-slate-800 transition-colors hover:bg-slate-50"
+              className="inline-flex h-9 items-center gap-1 rounded-full bg-field px-3 text-xs font-semibold text-ink transition-colors hover:bg-field-hover"
               onClick={handleCopyPublicLink}
               type="button"
             >
               {copied ? (
-                <Check aria-hidden="true" className="h-3.5 w-3.5 text-emerald-600" />
+                <Check aria-hidden="true" className="h-3.5 w-3.5 text-emerald-700" />
               ) : (
                 <Copy aria-hidden="true" className="h-3.5 w-3.5" />
               )}
               <span>{copied ? "Disalin" : "Salin"}</span>
             </button>
             <Link
-              className="inline-flex h-9 items-center gap-1 rounded-lg border border-brand-border bg-brand-soft px-2.5 text-xs font-bold text-brand transition-colors hover:bg-brand-border/30"
+              className="inline-flex h-9 items-center gap-1 rounded-full bg-brand px-3.5 text-xs font-semibold text-white transition-colors hover:bg-brand-hover"
               href={`/desa/${slug}`}
               rel="noopener noreferrer"
               target="_blank"
@@ -219,7 +216,7 @@ export function SubsidiWorkspaceClient({
 
       <nav
         aria-label="Navigasi sub-tab Subsidi & Warga"
-        className="grid grid-cols-2 gap-1.5 rounded-2xl border border-slate-200 bg-white p-1.5 shadow-sm sm:grid-cols-4"
+        className="grid grid-cols-2 gap-1.5 rounded-3xl border border-line bg-white p-1.5 shadow-card-sm sm:grid-cols-4"
       >
         {SUB_TABS.map((tab) => {
           const Icon = tab.icon;
@@ -227,10 +224,10 @@ export function SubsidiWorkspaceClient({
           return (
             <button
               aria-current={active ? "page" : undefined}
-              className={`inline-flex items-center justify-center gap-1.5 rounded-xl px-3 py-2.5 text-xs font-bold transition-colors sm:gap-2 sm:px-4 sm:text-sm ${
+              className={`inline-flex items-center justify-center gap-1.5 rounded-2xl px-3 py-2.5 text-xs font-semibold transition-colors sm:gap-2 sm:rounded-full sm:px-4 sm:text-sm ${
                 active
-                  ? "bg-brand text-brand-foreground shadow-sm"
-                  : "text-slate-600 hover:bg-slate-100 hover:text-slate-900"
+                  ? "bg-brand text-white shadow-sm"
+                  : "text-ink-muted hover:bg-field hover:text-ink"
               }`}
               key={tab.id}
               onClick={() => setActiveTab(tab.id)}

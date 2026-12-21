@@ -29,6 +29,7 @@ import type {
 
 type RiwayatLpjTabProps = {
   slug: string;
+  canManage: boolean;
   timezone: KoperasiTimezone;
   stats: SubsidyDashboardStats;
   trend7Days: SubsidyTrendDay[];
@@ -39,6 +40,7 @@ type RiwayatLpjTabProps = {
 
 export function RiwayatLpjTab({
   slug,
+  canManage,
   timezone,
   stats,
   trend7Days,
@@ -130,46 +132,46 @@ export function RiwayatLpjTab({
   return (
     <div className="space-y-5">
       <section className="grid grid-cols-2 gap-3 lg:grid-cols-4">
-        <div className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm">
-          <div className="flex items-center justify-between text-slate-500">
-            <span className="text-xs font-bold">Total Warga</span>
+        <div className="rounded-3xl border border-line bg-white p-4 shadow-card-sm">
+          <div className="flex items-center justify-between text-ink-muted">
+            <span className="text-xs font-semibold">Total Warga</span>
             <Users aria-hidden="true" className="h-4 w-4 text-brand" />
           </div>
-          <p className="mt-2 text-2xl font-extrabold tabular-nums text-slate-900">
+          <p className="mt-2 text-2xl font-bold tabular-nums text-ink">
             {stats.totalBeneficiaries}
           </p>
         </div>
-        <div className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm">
-          <div className="flex items-center justify-between text-slate-500">
-            <span className="text-xs font-bold">Total KK Resmi</span>
+        <div className="rounded-3xl border border-line bg-white p-4 shadow-card-sm">
+          <div className="flex items-center justify-between text-ink-muted">
+            <span className="text-xs font-semibold">Total KK Resmi</span>
             <Home aria-hidden="true" className="h-4 w-4 text-brand" />
           </div>
-          <p className="mt-2 text-2xl font-extrabold tabular-nums text-slate-900">
+          <p className="mt-2 text-2xl font-bold tabular-nums text-ink">
             {stats.totalKk}
           </p>
         </div>
-        <div className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm">
-          <div className="flex items-center justify-between text-slate-500">
-            <span className="text-xs font-bold">Tersalur Hari Ini</span>
-            <PackageCheck aria-hidden="true" className="h-4 w-4 text-brand" />
+        <div className="rounded-3xl bg-brand p-4 text-white shadow-hero">
+          <div className="flex items-center justify-between text-white/75">
+            <span className="text-xs font-medium">Tersalur Hari Ini</span>
+            <PackageCheck aria-hidden="true" className="h-4 w-4 text-brand-accent" />
           </div>
-          <p className="mt-2 text-2xl font-extrabold tabular-nums text-slate-900">
+          <p className="mt-2 text-2xl font-bold tabular-nums text-white">
             {stats.distributedToday}
           </p>
         </div>
-        <div className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm">
-          <div className="flex items-center justify-between text-slate-500">
-            <span className="text-xs font-bold">Pendapatan Hari Ini</span>
-            <Wallet aria-hidden="true" className="h-4 w-4 text-brand" />
+        <div className="rounded-3xl bg-brand p-4 text-white shadow-hero">
+          <div className="flex items-center justify-between text-white/75">
+            <span className="text-xs font-medium">Pendapatan Hari Ini</span>
+            <Wallet aria-hidden="true" className="h-4 w-4 text-brand-accent" />
           </div>
-          <p className="mt-2 text-xl font-extrabold tabular-nums text-slate-900 sm:text-2xl">
+          <p className="mt-2 text-xl font-bold tabular-nums text-brand-accent sm:text-2xl">
             {formatRupiah(stats.revenueToday)}
           </p>
         </div>
       </section>
 
-      <section className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm sm:p-5">
-        <h2 className="text-sm font-extrabold text-slate-900">
+      <section className="rounded-3xl border border-line bg-white p-5 shadow-card-sm">
+        <h2 className="text-sm font-bold text-ink">
           Tren Penyaluran 7 Hari Terakhir
         </h2>
         <div className="mt-4 grid h-40 grid-cols-7 items-end gap-2 sm:gap-3">
@@ -181,18 +183,18 @@ export function RiwayatLpjTab({
                 key={day.dateKey}
                 title={`${day.fullDateLabel}: ${day.units} unit (${formatRupiah(day.revenue)})`}
               >
-                <span className="text-[11px] font-bold tabular-nums text-slate-700">
+                <span className="text-[11px] font-bold tabular-nums text-ink">
                   {day.units}
                 </span>
-                <div className="flex h-24 w-full items-end rounded-lg bg-slate-100 p-1">
+                <div className="flex h-24 w-full items-end rounded-xl bg-field p-1">
                   <div
-                    className="w-full rounded-md bg-brand transition-all"
+                    className="w-full rounded-lg bg-brand transition-all"
                     style={{
                       height: day.units > 0 ? `${Math.max(10, heightPct)}%` : "0%",
                     }}
                   />
                 </div>
-                <span className="text-[11px] font-semibold text-slate-500">
+                <span className="text-[11px] font-medium text-ink-subtle">
                   {day.label}
                 </span>
               </div>
@@ -201,7 +203,7 @@ export function RiwayatLpjTab({
         </div>
       </section>
 
-      <section className="space-y-4 rounded-2xl border border-slate-200 bg-white p-4 shadow-sm sm:p-5">
+      <section className="space-y-4 rounded-3xl border border-line bg-white p-4 shadow-card-sm sm:p-6">
         <div className="flex flex-col justify-between gap-3 sm:flex-row sm:items-center">
           <div>
             <h2 className="text-base font-extrabold text-slate-900">
@@ -211,32 +213,34 @@ export function RiwayatLpjTab({
               Menampilkan {displayedRows.length} transaksi.
             </p>
           </div>
-          <div className="flex flex-wrap gap-2">
-            <a
-              className="inline-flex h-11 items-center justify-center gap-1.5 rounded-xl bg-emerald-700 px-4 text-xs font-bold text-white transition-colors hover:bg-emerald-800"
-              download
-              href={`/api/k/${slug}/export/subsidi-lpj?${new URLSearchParams({
-                ...(startDate ? { startDate } : {}),
-                ...(endDate ? { endDate } : {}),
-                ...(batchFilter && batchFilter !== "ALL"
-                  ? { batchId: batchFilter }
-                  : {}),
-                ...(includeVoided ? { includeVoided: "true" } : {}),
-              }).toString()}`}
-            >
-              <FileSpreadsheet aria-hidden="true" className="h-4 w-4" />
-              <span>Unduh Excel (.xlsx)</span>
-            </a>
-            <button
-              className="inline-flex h-11 items-center justify-center gap-1.5 rounded-xl border border-brand-border bg-brand-soft px-4 text-xs font-bold text-brand hover:bg-brand-border/30 disabled:opacity-50"
-              disabled={displayedRows.length === 0}
-              onClick={handleExportCsv}
-              type="button"
-            >
-              <Download aria-hidden="true" className="h-4 w-4" />
-              <span>Unduh CSV</span>
-            </button>
-          </div>
+          {canManage ? (
+            <div className="flex flex-wrap gap-2">
+              <a
+                className="inline-flex h-11 items-center justify-center gap-1.5 rounded-xl bg-emerald-700 px-4 text-xs font-bold text-white transition-colors hover:bg-emerald-800"
+                download
+                href={`/api/k/${slug}/export/subsidi-lpj?${new URLSearchParams({
+                  ...(startDate ? { startDate } : {}),
+                  ...(endDate ? { endDate } : {}),
+                  ...(batchFilter && batchFilter !== "ALL"
+                    ? { batchId: batchFilter }
+                    : {}),
+                  ...(includeVoided ? { includeVoided: "true" } : {}),
+                }).toString()}`}
+              >
+                <FileSpreadsheet aria-hidden="true" className="h-4 w-4" />
+                <span>Unduh Excel (.xlsx)</span>
+              </a>
+              <button
+                className="inline-flex h-11 items-center justify-center gap-1.5 rounded-xl border border-brand-border bg-brand-soft px-4 text-xs font-bold text-brand hover:bg-brand-border/30 disabled:opacity-50"
+                disabled={displayedRows.length === 0}
+                onClick={handleExportCsv}
+                type="button"
+              >
+                <Download aria-hidden="true" className="h-4 w-4" />
+                <span>Unduh CSV</span>
+              </button>
+            </div>
+          ) : null}
         </div>
 
         <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2 lg:grid-cols-[1fr_1fr_1.4fr_auto]">

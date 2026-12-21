@@ -32,6 +32,8 @@ import {
 import { requireKoperasiActionAccess } from "@/lib/auth/guards";
 import { isModuleEnabled, parseEnabledModules } from "@/lib/auth/modules";
 import { type ActionResult, isValidSlug, isValidUuid } from "@/lib/format";
+import { extractClientIp, maskNikForPublic } from "@/lib/security/helpers";
+import { consumeRateLimit } from "@/lib/security/rate-limit";
 import {
   buildDateRangeBoundsIso,
   buildTempNoKk,
@@ -55,31 +57,10 @@ import type {
   TransactionsReportData,
 } from "./types";
 
-const PUBLIC_QUOTA_WINDOW_MS = 60_000;
-const PUBLIC_QUOTA_MAX_REQUESTS = 20;
-const publicQuotaRateMap = new Map<string, { count: number; resetAt: number }>();
-
-function checkPublicQuotaRateLimit(clientKey: string): boolean {
-  const now = Date.now();
-  if (publicQuotaRateMap.size > 500) {
-    for (const [k, v] of publicQuotaRateMap.entries()) {
-      if (v.resetAt <= now) publicQuotaRateMap.delete(k);
-    }
-  }
-  const entry = publicQuotaRateMap.get(clientKey);
-  if (!entry || entry.resetAt <= now) {
-    publicQuotaRateMap.set(clientKey, {
-      count: 1,
-      resetAt: now + PUBLIC_QUOTA_WINDOW_MS,
-    });
-    return true;
-  }
-  if (entry.count >= PUBLIC_QUOTA_MAX_REQUESTS) {
-    return false;
-  }
-  entry.count += 1;
-  return true;
-}
+const PUBLIC_QUOTA_MINUTE_WINDOW_MS = 60_000;
+const PUBLIC_QUOTA_MINUTE_MAX = 8;
+const PUBLIC_QUOTA_HOUR_WINDOW_MS = 3_600_000;
+const PUBLIC_QUOTA_HOUR_MAX = 60;
 
 function failFromGuard(response: ActionResult<null>): {
   success: false;
@@ -1698,16 +1679,28 @@ export async function checkPublicQuotaAction(
   }
 
   const hdrs = await headers();
-  const clientIp =
-    hdrs.get("x-forwarded-for")?.split(",")[0]?.trim() ||
-    hdrs.get("x-real-ip")?.trim() ||
-    "anon-client";
+  const clientIp = extractClientIp(hdrs);
 
-  if (!checkPublicQuotaRateLimit(`${clientIp}:${slug}`)) {
+  const [minuteLimit, hourLimit] = await Promise.all([
+    consumeRateLimit({
+      key: `pub-quota:m:${clientIp}:${slug}`,
+      maxRequests: PUBLIC_QUOTA_MINUTE_MAX,
+      windowMs: PUBLIC_QUOTA_MINUTE_WINDOW_MS,
+    }),
+    consumeRateLimit({
+      key: `pub-quota:h:${clientIp}`,
+      maxRequests: PUBLIC_QUOTA_HOUR_MAX,
+      windowMs: PUBLIC_QUOTA_HOUR_WINDOW_MS,
+    }),
+  ]);
+
+  if (!minuteLimit.allowed || !hourLimit.allowed) {
+    const waitMsg = !minuteLimit.allowed
+      ? `Terlalu banyak percobaan cek NIK. Silakan tunggu ${minuteLimit.retryAfterSeconds} detik lalu coba kembali.`
+      : "Batas pengecekan per jam telah tercapai. Silakan coba beberapa saat lagi.";
     return {
       success: false,
-      message:
-        "Terlalu banyak percobaan cek NIK. Silakan tunggu 1 menit lalu coba kembali.",
+      message: waitMsg,
       data: null,
     };
   }
@@ -1733,7 +1726,7 @@ export async function checkPublicQuotaAction(
   ) {
     return {
       success: false,
-      message: "Layanan cek kuota sedang tidak tersedia untuk desa ini.",
+      message: "Data tidak ditemukan atau layanan sedang tidak tersedia.",
       data: null,
     };
   }
@@ -1762,7 +1755,7 @@ export async function checkPublicQuotaAction(
   if (!beneficiary) {
     return {
       success: false,
-      message: "NIK belum terdaftar di database KDKMP ini.",
+      message: "Data tidak ditemukan atau layanan sedang tidak tersedia.",
       data: null,
     };
   }
@@ -1815,12 +1808,15 @@ export async function checkPublicQuotaAction(
     ? Math.max(0, Number(jelantahPointsRow[0]?.balance ?? 0))
     : undefined;
 
+  const nikMasked = maskNikForPublic(cleanNik);
+
   if (openBatches.length === 0) {
     return {
       success: true,
       message: "Data warga ditemukan, namun belum ada batch subsidi yang dibuka.",
       data: {
         fullName: beneficiary.fullName,
+        nikMasked,
         rtRw: beneficiary.rtRw,
         category: beneficiary.category,
         hasKk,
@@ -1949,6 +1945,7 @@ export async function checkPublicQuotaAction(
     message: "Data kuota berhasil ditemukan.",
     data: {
       fullName: beneficiary.fullName,
+      nikMasked,
       rtRw: beneficiary.rtRw,
       category: beneficiary.category,
       hasKk,

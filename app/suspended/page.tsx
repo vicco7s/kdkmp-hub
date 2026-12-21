@@ -55,34 +55,32 @@ async function SuspendedContent() {
   const copy = SUSPENDED_COPY[resolved.decision.reason];
 
   return (
-    <section className="rounded-2xl border border-slate-200 bg-white p-6 shadow-sm sm:p-8">
+    <section className="rounded-3xl border border-line bg-white p-6 shadow-card-lg sm:p-8">
       <div className="flex flex-col items-center text-center">
-        <div className="inline-flex h-16 w-16 items-center justify-center rounded-2xl border border-slate-200/80 bg-slate-50 p-2">
-          <Image
-            src="/assets/logo/kdkmp.png"
-            alt="Logo KDKMP"
-            width={64}
-            height={64}
-            className="h-12 w-12 object-contain"
-            priority
-          />
-        </div>
+        <Image
+          src="/assets/logo/kdkmp.png"
+          alt="Logo KDKMP"
+          width={64}
+          height={64}
+          className="h-16 w-16 object-contain"
+          priority
+        />
 
-        <div className="mt-5 inline-flex items-center gap-1.5 rounded-full border border-red-200 bg-red-50 px-3 py-1 text-xs font-semibold text-red-800">
+        <div className="mt-5 inline-flex items-center gap-1.5 rounded-full bg-red-100 px-3.5 py-1 text-xs font-bold text-red-800">
           <ShieldOff className="h-3.5 w-3.5" aria-hidden="true" />
           <span>{copy.badge}</span>
         </div>
 
-        <h1 className="mt-3 text-2xl font-bold tracking-tight text-slate-900">
+        <h1 className="mt-3 text-2xl font-bold tracking-tight text-ink">
           {copy.title}
         </h1>
-        <p className="mt-2 text-sm leading-relaxed text-slate-600">
+        <p className="mt-2 text-sm leading-relaxed text-ink-muted">
           {copy.description}
         </p>
 
-        <div className="mt-5 w-full rounded-xl border border-slate-200 bg-slate-50 px-4 py-3 text-left">
-          <p className="text-xs font-medium text-slate-500">Email akun</p>
-          <p className="mt-0.5 break-all text-sm font-semibold text-slate-900">
+        <div className="mt-5 w-full rounded-2xl bg-field px-4 py-3 text-left">
+          <p className="text-xs font-medium text-ink-subtle">Email akun</p>
+          <p className="mt-0.5 break-all text-sm font-semibold text-ink">
             {resolved.user.email}
           </p>
         </div>

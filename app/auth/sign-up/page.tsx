@@ -4,6 +4,7 @@ import { redirect } from "next/navigation";
 import { connection } from "next/server";
 import { AuthFormCard } from "@/features/auth/AuthFormCard";
 import { PortalLoadingCard, PortalShell } from "@/features/auth/PortalShell";
+import { getActiveSignupRegistrationCode } from "@/features/auth/signup-settings";
 import {
   getResolvedAuthState,
   resolvePostAuthRedirectPath,
@@ -21,7 +22,14 @@ async function SignUpGate() {
     redirect(await resolvePostAuthRedirectPath(resolved.decision));
   }
 
-  return <AuthFormCard mode="sign-up" />;
+  const { code } = await getActiveSignupRegistrationCode();
+
+  return (
+    <AuthFormCard
+      mode="sign-up"
+      requireRegistrationCode={code.length > 0}
+    />
+  );
 }
 
 export default function SignUpPage() {

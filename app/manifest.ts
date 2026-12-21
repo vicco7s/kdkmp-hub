@@ -8,8 +8,9 @@ export default function manifest(): MetadataRoute.Manifest {
       "Platform Multi-KDKMP untuk dokumen STB, distribusi subsidi, dan Bank Jelantah.",
     start_url: "/",
     display: "standalone",
-    background_color: "#F8FAFC",
-    theme_color: "#991B1B",
+    // Sesuaikan dengan preset `data-theme` aktif di app/layout.tsx & app/globals.css
+    background_color: "#FAF7F6",
+    theme_color: "#5C141E",
     icons: [
       {
         src: "/assets/logo/kdkmp.png",

@@ -9,7 +9,7 @@ type PosterQrPrintViewProps = {
   koperasiAddress: string;
   logoUrl: string | null;
   portalUrl: string;
-  qrSvg: string;
+  qrDataUrl: string;
 };
 
 export function PosterQrPrintView({
@@ -18,7 +18,7 @@ export function PosterQrPrintView({
   koperasiAddress,
   logoUrl,
   portalUrl,
-  qrSvg,
+  qrDataUrl,
 }: PosterQrPrintViewProps) {
   const logoSrc = logoUrl || "/assets/logo/kdkmp.png";
 
@@ -76,11 +76,14 @@ export function PosterQrPrintView({
           </p>
         </div>
 
-        <div
-          aria-label={`QR Code menuju ${portalUrl}`}
-          className="mt-8 flex size-64 items-center justify-center rounded-3xl border-4 border-slate-900 bg-white p-4 shadow-sm sm:size-72 [&>svg]:h-full [&>svg]:w-full"
-          dangerouslySetInnerHTML={{ __html: qrSvg }}
-        />
+        <div className="mt-8 flex size-64 items-center justify-center rounded-3xl border-4 border-slate-900 bg-white p-4 shadow-sm sm:size-72">
+          {/* eslint-disable-next-line @next/next/no-img-element */}
+          <img
+            alt={`QR Code menuju ${portalUrl}`}
+            className="h-full w-full object-contain"
+            src={qrDataUrl}
+          />
+        </div>
 
         <p className="mt-5 rounded-full border border-slate-300 bg-slate-50 px-5 py-2 font-mono text-xs font-bold text-slate-800 sm:text-sm">
           {portalUrl}

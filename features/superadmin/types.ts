@@ -34,6 +34,7 @@ export type PendingUserItem = {
   userId: string;
   email: string;
   fullName: string;
+  requestedKoperasiName: string;
   isActive: boolean;
   createdAt: string;
   pendingInviteKoperasiName: string | null;

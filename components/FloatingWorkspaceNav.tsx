@@ -149,22 +149,28 @@ export function WorkspaceSidebarNav({
             key={item.id}
             href={item.href}
             aria-current={isActive ? "page" : undefined}
-            className={`flex min-h-12 w-full items-center gap-3 rounded-xl px-3.5 py-2.5 text-left text-sm transition ${
+            className={`flex min-h-12 w-full items-center gap-3 rounded-2xl px-4 py-2.5 text-left text-sm transition ${
               isActive
-                ? "bg-brand-soft font-semibold text-brand"
-                : "font-medium text-slate-600 hover:bg-slate-50 hover:text-slate-900"
+                ? "bg-brand font-semibold text-white shadow-cta"
+                : "font-medium text-ink-muted hover:bg-canvas hover:text-ink"
             }`}
           >
             <WorkspaceNavIcon
               name={item.iconName}
               size={18}
               className={`shrink-0 ${
-                isActive ? "text-brand" : "text-slate-400"
+                isActive ? "text-brand-accent" : "text-ink-placeholder"
               }`}
             />
             <span className="min-w-0 flex-1 truncate">{item.label}</span>
             {badgeCount > 0 ? (
-              <span className="inline-flex min-w-5 items-center justify-center rounded-full bg-brand px-1.5 py-0.5 text-[10px] font-bold leading-none text-brand-foreground">
+              <span
+                className={`inline-flex min-w-5 items-center justify-center rounded-full px-1.5 py-0.5 text-[10px] font-bold leading-none ${
+                  isActive
+                    ? "bg-brand-accent text-brand"
+                    : "bg-brand text-white"
+                }`}
+              >
                 {formatNavBadge(badgeCount)}
               </span>
             ) : null}
@@ -238,8 +244,8 @@ export function FloatingWorkspaceNav({
 
     return (
       <div
-        className={`flex items-center justify-between gap-1 rounded-full border border-slate-200/90 bg-white/95 px-2 py-1.5 shadow-[0_10px_30px_rgba(15,23,42,0.12)] backdrop-blur-md ${
-          kind === "tablet" ? "mx-auto max-w-xl px-3" : "mx-auto max-w-md"
+        className={`flex items-center justify-between gap-1 rounded-full border border-line bg-white/95 px-2.5 py-2 shadow-nav backdrop-blur-md ${
+          kind === "tablet" ? "mx-auto max-w-xl px-3.5" : "mx-auto max-w-md"
         }`}
       >
         {partition.directItems.map((item) => {
@@ -252,20 +258,24 @@ export function FloatingWorkspaceNav({
               href={item.href}
               onClick={() => setOpenOverflowKind(null)}
               aria-current={isActive ? "page" : undefined}
-              className={`flex min-h-12 min-w-0 flex-1 flex-col items-center justify-center gap-0.5 rounded-full px-1 py-1 text-center transition ${
+              className={`flex min-h-12 min-w-0 flex-1 flex-col items-center justify-center gap-1 rounded-full px-1 py-0.5 text-center transition ${
                 isActive
-                  ? "font-bold text-slate-900"
-                  : "font-medium text-slate-500 hover:text-slate-800"
+                  ? "font-bold text-brand"
+                  : "font-medium text-ink-faint hover:text-ink"
               }`}
             >
-              <span className="relative inline-flex items-center justify-center">
+              <span
+                className={`relative inline-flex items-center justify-center rounded-full px-3 py-1 transition-colors ${
+                  isActive ? "bg-brand text-white" : ""
+                }`}
+              >
                 <WorkspaceNavIcon
                   name={item.iconName}
-                  size={20}
-                  className={isActive ? "shrink-0 text-brand" : "shrink-0"}
+                  size={19}
+                  className="shrink-0"
                 />
                 {badgeCount > 0 ? (
-                  <span className="absolute -right-2.5 -top-1.5 inline-flex min-w-4 items-center justify-center rounded-full bg-brand px-1 text-[9px] font-bold leading-4 text-brand-foreground">
+                  <span className="absolute -right-1.5 -top-1 inline-flex min-w-4 items-center justify-center rounded-full bg-brand-accent px-1 text-[9px] font-bold leading-4 text-brand">
                     {formatNavBadge(badgeCount)}
                   </span>
                 ) : null}
@@ -283,22 +293,26 @@ export function FloatingWorkspaceNav({
             aria-expanded={isMenuOpen}
             aria-label="Menu lainnya"
             onClick={() => setOpenOverflowKind(isMenuOpen ? null : kind)}
-            className={`flex min-h-12 min-w-0 flex-1 flex-col items-center justify-center gap-0.5 rounded-full px-1 py-1 text-center transition ${
+            className={`flex min-h-12 min-w-0 flex-1 flex-col items-center justify-center gap-1 rounded-full px-1 py-0.5 text-center transition ${
               moreActive
-                ? "font-bold text-slate-900"
-                : "font-medium text-slate-500 hover:text-slate-800"
+                ? "font-bold text-brand"
+                : "font-medium text-ink-faint hover:text-ink"
             }`}
           >
-            <span className="relative inline-flex items-center justify-center">
+            <span
+              className={`relative inline-flex items-center justify-center rounded-full px-3 py-1 transition-colors ${
+                moreActive ? "bg-brand text-white" : ""
+              }`}
+            >
               <LayoutGrid
                 aria-hidden="true"
-                size={20}
-                className={moreActive ? "shrink-0 text-brand" : "shrink-0"}
+                size={19}
+                className="shrink-0"
               />
               {hasOverflowBadge ? (
                 <span
                   aria-hidden="true"
-                  className="absolute -right-1 -top-0.5 size-2 rounded-full bg-brand"
+                  className="absolute -right-0.5 -top-0.5 size-2 rounded-full bg-brand-accent"
                 />
               ) : null}
             </span>
@@ -323,7 +337,7 @@ export function FloatingWorkspaceNav({
           <div
             role="menu"
             aria-label="Menu tambahan"
-            className="fixed inset-x-4 bottom-[calc(max(0.75rem,env(safe-area-inset-bottom))+4.85rem)] z-40 mx-auto max-w-md rounded-2xl border border-slate-200 bg-white p-2 shadow-2xl"
+            className="fixed inset-x-4 bottom-[calc(max(0.75rem,env(safe-area-inset-bottom))+5.1rem)] z-40 mx-auto max-w-md rounded-3xl border border-line bg-white p-2.5 shadow-popover"
           >
             <div className="mb-1 flex items-center justify-between border-b border-slate-100 px-2.5 pb-1.5 pt-1">
               <span className="text-[11px] font-extrabold uppercase tracking-wider text-slate-500">

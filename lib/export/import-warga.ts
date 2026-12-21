@@ -1,5 +1,6 @@
 import ExcelJS from "exceljs";
 import { validateBeneficiaryInput } from "../../features/subsidy/helpers.ts";
+import { validateZipArchiveSafety } from "../security/helpers.ts";
 
 export const MAX_IMPORT_WARGA_ROWS = 2000;
 export const MAX_IMPORT_FILE_BYTES = 2 * 1024 * 1024;
@@ -122,6 +123,16 @@ function detectColumns(headerRow: ExcelJS.Row): {
 export async function parseBeneficiariesExcelBuffer(
   bytes: Uint8Array,
 ): Promise<ParseBeneficiariesResult> {
+  const safety = validateZipArchiveSafety(bytes);
+  if (!safety.ok) {
+    return {
+      validRows: [],
+      errors: [{ rowNumber: 1, message: safety.message }],
+      totalRows: 0,
+      duplicateNikCount: 0,
+    };
+  }
+
   const wb = new ExcelJS.Workbook();
   const ab = bytes.buffer.slice(
     bytes.byteOffset,

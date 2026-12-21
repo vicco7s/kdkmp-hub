@@ -1,49 +1,27 @@
 "use server";
 
-import { createHash } from "node:crypto";
 import { revalidatePath } from "next/cache";
 import { and, eq, inArray } from "drizzle-orm";
 import { db } from "@/db";
 import { adjustAiScanCreditsTx } from "@/db/operations";
-import { beneficiaries, koperasis } from "@/db/schema";
+import { beneficiaries } from "@/db/schema";
 import { requireKoperasiActionAccess } from "@/lib/auth/guards";
 import { isModuleEnabled } from "@/lib/auth/modules";
 import type { ActionResult } from "@/lib/format";
+import { consumeRateLimit } from "@/lib/security/rate-limit";
 import {
   DEFAULT_VISION_MODEL,
-  VISION_SCAN_CACHE_TTL_MS,
   VISION_SCAN_COOLDOWN_MS,
   buildVisionOpenRouterRequestBody,
-  checkVisionScanCooldown,
   classifyScannedIdentityDocument,
   cleanDigits,
   extractJsonObject,
   isValidBase64ImageDataUrl,
-  touchVisionScanCooldown,
 } from "./vision-helpers";
 import type {
   IdentityDocumentScanResult,
   VisionScanDocumentType,
 } from "./vision-types";
-
-const visionScanLastAtByKey = new Map<string, number>();
-const visionScanParsedCache = new Map<
-  string,
-  { parsed: Record<string, unknown>; expiresAt: number }
->();
-
-function pruneVisionParsedCache(nowMs: number): void {
-  for (const [key, entry] of visionScanParsedCache.entries()) {
-    if (entry.expiresAt <= nowMs) {
-      visionScanParsedCache.delete(key);
-    }
-  }
-  while (visionScanParsedCache.size >= 100) {
-    const oldestKey = visionScanParsedCache.keys().next().value;
-    if (oldestKey === undefined) break;
-    visionScanParsedCache.delete(oldestKey);
-  }
-}
 
 function getFormString(formData: FormData, key: string): string {
   const val = formData.get(key);
@@ -58,9 +36,9 @@ function revalidateCreditPaths(slug: string): void {
 
 /**
  * Reads a grayscale KTP/KK photo via a Zero Data Retention Vision AI endpoint.
- * - Strictly NEVER stores images in DB, Object Storage, filesystem, or server logs.
+ * - Strictly NEVER stores images or parsed NIK/KK PII in DB, Object Storage, filesystem, RAM cache, or server logs.
+ * - Enforces persistent per-user cooldown via `security_rate_limits`.
  * - Deducts 1 credit atomically before calling the provider and auto-refunds on failure.
- * - Reuses a 10-minute RAM cache keyed by `(koperasiId, scanType, sha256(base64Image))`.
  */
 export async function scanIdentityDocumentAction(
   formData: FormData,
@@ -100,189 +78,167 @@ export async function scanIdentityDocumentAction(
   const userId = access.ctx.user.userId;
   const userEmail = access.ctx.user.email;
 
-  const nowMs = Date.now();
-  pruneVisionParsedCache(nowMs);
-  const imageHash = createHash("sha256")
-    .update(`${koperasiId}:${scanType}:${base64Image}`)
-    .digest("hex");
-  const cachedEntry = visionScanParsedCache.get(imageHash);
+  const cooldown = await consumeRateLimit({
+    key: `vision-scan:${koperasiId}:${userId}`,
+    maxRequests: 1,
+    windowMs: VISION_SCAN_COOLDOWN_MS,
+  });
+  if (!cooldown.allowed) {
+    return {
+      success: false,
+      message: `Tunggu ${cooldown.retryAfterSeconds} detik sebelum memindai foto baru lagi.`,
+      data: null,
+    };
+  }
+
+  const baseUrl = process.env.AI_VISION_PROVIDER?.trim();
+  const apiKey = process.env.AI_VISION_API_KEY?.trim();
+  if (!baseUrl || !apiKey) {
+    return {
+      success: false,
+      message: "Konfigurasi Vision AI belum lengkap di server.",
+      data: null,
+    };
+  }
 
   let parsed: Record<string, unknown>;
-  let cached = false;
   let creditsRemaining = access.ctx.koperasi.aiScanCredits;
 
-  if (cachedEntry && cachedEntry.expiresAt > nowMs) {
-    parsed = cachedEntry.parsed;
-    cached = true;
-  } else {
-    const cooldownKey = `${koperasiId}:${userId}`;
-    const cooldown = checkVisionScanCooldown(
-      visionScanLastAtByKey,
-      cooldownKey,
-      nowMs,
-      VISION_SCAN_COOLDOWN_MS,
-    );
-    if (!cooldown.allowed) {
-      return {
-        success: false,
-        message: `Tunggu ${cooldown.waitSeconds} detik sebelum memindai foto baru lagi.`,
-        data: null,
-      };
-    }
+  // Atomically deduct 1 credit BEFORE calling external provider.
+  const deduction = await db.transaction((tx) =>
+    adjustAiScanCreditsTx(tx, {
+      koperasiId,
+      delta: -1,
+      entryType: "SCAN_USAGE",
+      note: `AI Scan ${scanType.toUpperCase()}`,
+      actorUserId: userId,
+      actorEmail: userEmail,
+    }),
+  );
 
-    const baseUrl = process.env.AI_VISION_PROVIDER?.trim();
-    const apiKey = process.env.AI_VISION_API_KEY?.trim();
-    if (!baseUrl || !apiKey) {
-      return {
-        success: false,
-        message: "Konfigurasi Vision AI belum lengkap di server.",
-        data: null,
-      };
-    }
-
-    // Atomically deduct 1 credit BEFORE calling external provider.
-    const deduction = await db.transaction((tx) =>
-      adjustAiScanCreditsTx(tx, {
-        koperasiId,
-        delta: -1,
-        entryType: "SCAN_USAGE",
-        note: `AI Scan ${scanType.toUpperCase()}`,
-        actorUserId: userId,
-        actorEmail: userEmail,
-      }),
-    );
-
-    if (!deduction.ok) {
-      return {
-        success: false,
-        message:
-          "Saldo kredit AI Scan habis atau tidak mencukupi. Hubungi Superadmin untuk top-up kredit.",
-        data: null,
-      };
-    }
-
-    creditsRemaining = deduction.balanceAfter;
-    touchVisionScanCooldown(visionScanLastAtByKey, cooldownKey, nowMs);
-
-    const refundScanCredit = async (reason: string): Promise<void> => {
-      try {
-        const refund = await db.transaction((tx) =>
-          adjustAiScanCreditsTx(tx, {
-            koperasiId,
-            delta: 1,
-            entryType: "REFUND",
-            note: reason,
-            actorUserId: userId,
-            actorEmail: userEmail,
-          }),
-        );
-        if (refund.ok) {
-          creditsRemaining = refund.balanceAfter;
-        }
-      } catch {
-        // Never leak internal error details or PII.
-      }
-      revalidateCreditPaths(slug);
+  if (!deduction.ok) {
+    return {
+      success: false,
+      message:
+        "Saldo kredit AI Scan habis atau tidak mencukupi. Hubungi Superadmin untuk top-up kredit.",
+      data: null,
     };
+  }
 
-    const requestBody = buildVisionOpenRouterRequestBody({
-      scanType,
-      base64Image,
-      configuredModel: process.env.AI_VISION_MODEL?.trim() || DEFAULT_VISION_MODEL,
-      configuredKkModel: process.env.AI_VISION_KK_MODEL?.trim(),
-    });
+  creditsRemaining = deduction.balanceAfter;
 
-    let content: unknown;
+  const refundScanCredit = async (reason: string): Promise<void> => {
     try {
-      const response = await fetch(
-        `${baseUrl.replace(/\/+$/, "")}/chat/completions`,
-        {
-          method: "POST",
-          headers: {
-            Authorization: `Bearer ${apiKey}`,
-            "Content-Type": "application/json",
-          },
-          body: JSON.stringify(requestBody),
-          cache: "no-store",
-          signal: AbortSignal.timeout(60_000),
-        },
+      const refund = await db.transaction((tx) =>
+        adjustAiScanCreditsTx(tx, {
+          koperasiId,
+          delta: 1,
+          entryType: "REFUND",
+          note: reason,
+          actorUserId: userId,
+          actorEmail: userEmail,
+        }),
       );
-
-      if (!response.ok) {
-        await refundScanCredit(`Refund otomatis: HTTP ${response.status} pada AI Scan`);
-        const message =
-          response.status === 404
-            ? "Endpoint Zero Data Retention (ZDR) untuk model Vision ini sedang tidak tersedia sementara. Kredit Anda telah dikembalikan."
-            : response.status === 429
-              ? "Antrean Vision AI sedang sibuk. Kredit Anda telah dikembalikan, silakan coba beberapa detik lagi."
-              : `Vision AI menolak permintaan (HTTP ${response.status}). Kredit Anda telah dikembalikan.`;
-        return { success: false, message, data: null };
+      if (refund.ok) {
+        creditsRemaining = refund.balanceAfter;
       }
-
-      const payload = (await response.json()) as {
-        choices?: { message?: { content?: unknown } }[];
-      };
-      content = payload.choices?.[0]?.message?.content;
     } catch {
-      await refundScanCredit("Refund otomatis: koneksi/timeout AI Scan");
-      return {
-        success: false,
-        message:
-          "Vision AI tidak merespons. Kredit Anda telah dikembalikan, silakan coba lagi.",
-        data: null,
-      };
+      // Never leak internal error details or PII.
+    }
+    revalidateCreditPaths(slug);
+  };
+
+  const requestBody = buildVisionOpenRouterRequestBody({
+    scanType,
+    base64Image,
+    configuredModel: process.env.AI_VISION_MODEL?.trim() || DEFAULT_VISION_MODEL,
+    configuredKkModel: process.env.AI_VISION_KK_MODEL?.trim(),
+  });
+
+  let content: unknown;
+  try {
+    const response = await fetch(
+      `${baseUrl.replace(/\/+$/, "")}/chat/completions`,
+      {
+        method: "POST",
+        headers: {
+          Authorization: `Bearer ${apiKey}`,
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify(requestBody),
+        cache: "no-store",
+        signal: AbortSignal.timeout(60_000),
+      },
+    );
+
+    if (!response.ok) {
+      await refundScanCredit(`Refund otomatis: HTTP ${response.status} pada AI Scan`);
+      const message =
+        response.status === 404
+          ? "Endpoint Zero Data Retention (ZDR) untuk model Vision ini sedang tidak tersedia sementara. Kredit Anda telah dikembalikan."
+          : response.status === 429
+            ? "Antrean Vision AI sedang sibuk. Kredit Anda telah dikembalikan, silakan coba beberapa detik lagi."
+            : `Vision AI menolak permintaan (HTTP ${response.status}). Kredit Anda telah dikembalikan.`;
+      return { success: false, message, data: null };
     }
 
-    const rawText =
-      typeof content === "string"
+    const payload = (await response.json()) as {
+      choices?: { message?: { content?: unknown } }[];
+    };
+    content = payload.choices?.[0]?.message?.content;
+  } catch {
+    await refundScanCredit("Refund otomatis: koneksi/timeout AI Scan");
+    return {
+      success: false,
+      message:
+        "Vision AI tidak merespons. Kredit Anda telah dikembalikan, silakan coba lagi.",
+      data: null,
+    };
+  }
+
+  const rawText =
+    typeof content === "string"
+      ? content
+      : Array.isArray(content)
         ? content
-        : Array.isArray(content)
-          ? content
-              .map((part) =>
-                part && typeof part === "object" && "text" in part
-                  ? String(part.text)
-                  : "",
-              )
-              .join("")
-          : "";
+            .map((part) =>
+              part && typeof part === "object" && "text" in part
+                ? String(part.text)
+                : "",
+            )
+            .join("")
+        : "";
 
-    try {
-      const json = extractJsonObject(rawText);
-      if (!json || typeof json !== "object") {
-        throw new Error("Bukan objek JSON.");
-      }
-      parsed = json as Record<string, unknown>;
-    } catch {
-      await refundScanCredit("Refund otomatis: output JSON AI Scan tidak valid");
-      return {
-        success: false,
-        message:
-          "Hasil pembacaan dokumen tidak dapat diproses. Kredit Anda telah dikembalikan, silakan foto ulang lebih jelas.",
-        data: null,
-      };
+  try {
+    const json = extractJsonObject(rawText);
+    if (!json || typeof json !== "object") {
+      throw new Error("Bukan objek JSON.");
     }
+    parsed = json as Record<string, unknown>;
+  } catch {
+    await refundScanCredit("Refund otomatis: output JSON AI Scan tidak valid");
+    return {
+      success: false,
+      message:
+        "Hasil pembacaan dokumen tidak dapat diproses. Kredit Anda telah dikembalikan, silakan foto ulang lebih jelas.",
+      data: null,
+    };
+  }
 
-    const hasAnyField =
-      Boolean(parsed.nik) ||
-      Boolean(parsed.no_kk) ||
-      Boolean(parsed.full_name) ||
-      (Array.isArray(parsed.family_members) && parsed.family_members.length > 0);
+  const hasAnyField =
+    Boolean(parsed.nik) ||
+    Boolean(parsed.no_kk) ||
+    Boolean(parsed.full_name) ||
+    (Array.isArray(parsed.family_members) && parsed.family_members.length > 0);
 
-    if (!hasAnyField) {
-      await refundScanCredit("Refund otomatis: dokumen tidak terbaca");
-      return {
-        success: false,
-        message:
-          "Data KTP/KK tidak terbaca. Kredit Anda telah dikembalikan, pastikan foto terang, fokus, dan tidak terpotong.",
-        data: null,
-      };
-    }
-
-    // Cache only parsed metadata (never the image).
-    visionScanParsedCache.set(imageHash, {
-      parsed,
-      expiresAt: Date.now() + VISION_SCAN_CACHE_TTL_MS,
-    });
+  if (!hasAnyField) {
+    await refundScanCredit("Refund otomatis: dokumen tidak terbaca");
+    return {
+      success: false,
+      message:
+        "Data KTP/KK tidak terbaca. Kredit Anda telah dikembalikan, pastikan foto terang, fokus, dan tidak terpotong.",
+      data: null,
+    };
   }
 
   // Fresh tenant-scoped lookup against existing citizens (only nik & noKk).
@@ -320,18 +276,7 @@ export async function scanIdentityDocumentAction(
     }
   }
 
-  if (cached) {
-    const [freshKop] = await db
-      .select({ aiScanCredits: koperasis.aiScanCredits })
-      .from(koperasis)
-      .where(eq(koperasis.id, koperasiId))
-      .limit(1);
-    if (freshKop) {
-      creditsRemaining = freshKop.aiScanCredits;
-    }
-  } else {
-    revalidateCreditPaths(slug);
-  }
+  revalidateCreditPaths(slug);
 
   const classified = classifyScannedIdentityDocument({
     rawDocType: parsed.doc_type,
@@ -352,9 +297,7 @@ export async function scanIdentityDocumentAction(
     };
   }
 
-  let message = cached
-    ? "Data diambil dari cache scan (tidak memotong kredit)."
-    : "Dokumen berhasil dipindai.";
+  let message = "Dokumen berhasil dipindai.";
 
   if (classified.docType === "KK") {
     const upgradeCount = classified.familyMembers.filter(
@@ -370,11 +313,11 @@ export async function scanIdentityDocumentAction(
     if (otherKkCount > 0) {
       notes.push(`${otherKkCount} tercatat di KK lain (tidak dicentang otomatis)`);
     }
-    message = `KK terbaca: ${classified.familyMembers.length} anggota${notes.length > 0 ? ` (${notes.join("; ")})` : ""}.${cached ? " (cache, 0 kredit)" : ""}`;
+    message = `KK terbaca: ${classified.familyMembers.length} anggota${notes.length > 0 ? ` (${notes.join("; ")})` : ""}.`;
   } else if (classified.existingNikStatus === "valid_kk") {
-    message = `KTP terbaca: NIK sudah tercatat dalam KK Terdaftar.${cached ? " (cache, 0 kredit)" : ""}`;
+    message = "KTP terbaca: NIK sudah tercatat dalam KK Terdaftar.";
   } else if (classified.existingNikStatus === "ktp_only") {
-    message = `KTP terbaca: NIK sudah terdaftar sebagai KTP Saja.${cached ? " (cache, 0 kredit)" : ""}`;
+    message = "KTP terbaca: NIK sudah terdaftar sebagai KTP Saja.";
   }
 
   return {
@@ -382,7 +325,7 @@ export async function scanIdentityDocumentAction(
     message,
     data: {
       ...classified,
-      cached,
+      cached: false,
       creditsRemaining,
     },
   };

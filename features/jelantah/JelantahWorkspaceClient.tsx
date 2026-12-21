@@ -56,22 +56,19 @@ export function JelantahWorkspaceClient({
 
   return (
     <div className="space-y-4">
-      <div>
-        <div className="flex items-center justify-between gap-2">
-          <p className="text-xs font-extrabold uppercase tracking-wider text-brand">
-            Modul KDKMP
+      <div className="flex flex-wrap items-start justify-between gap-3">
+        <div>
+          <h1 className="text-2xl font-bold tracking-tight text-ink sm:text-3xl">
+            Bank Jelantah
+          </h1>
+          <p className="mt-1 text-xs text-ink-muted sm:text-sm">
+            Tabungan poin minyak jelantah, penukaran barang, dan penjualan ke
+            pengepul untuk {koperasiName}.
           </p>
-          <span className="inline-flex h-7 shrink-0 items-center rounded-full border border-emerald-200 bg-emerald-50 px-2.5 text-[11px] font-bold text-emerald-800">
-            Kurs: {formatPoints(initialData.settings.pointsPerLiter)}/L
-          </span>
         </div>
-        <h1 className="mt-1 text-2xl font-extrabold tracking-tight text-slate-900 sm:text-3xl">
-          Bank Jelantah
-        </h1>
-        <p className="mt-1 text-xs text-slate-600 sm:text-sm">
-          Tabungan poin minyak jelantah, penukaran barang, dan penjualan ke
-          pengepul untuk {koperasiName}.
-        </p>
+        <span className="inline-flex h-9 shrink-0 items-center rounded-full bg-brand-soft px-3.5 text-xs font-bold text-brand">
+          Kurs: {formatPoints(initialData.settings.pointsPerLiter)}/L
+        </span>
       </div>
 
       {toast ? (
@@ -95,7 +92,7 @@ export function JelantahWorkspaceClient({
 
       <nav
         aria-label="Navigasi sub-tab Bank Jelantah"
-        className="grid grid-cols-2 gap-1.5 rounded-2xl border border-slate-200 bg-white p-1.5 shadow-sm sm:grid-cols-4"
+        className="grid grid-cols-2 gap-1.5 rounded-3xl border border-line bg-white p-1.5 shadow-card-sm sm:grid-cols-4"
       >
         {SUB_TABS.map((tab) => {
           const Icon = tab.icon;
@@ -103,10 +100,10 @@ export function JelantahWorkspaceClient({
           return (
             <button
               aria-current={active ? "page" : undefined}
-              className={`inline-flex items-center justify-center gap-1.5 rounded-xl px-3 py-2.5 text-xs font-bold transition-colors sm:gap-2 sm:px-4 sm:text-sm ${
+              className={`inline-flex items-center justify-center gap-1.5 rounded-2xl px-3 py-2.5 text-xs font-semibold transition-colors sm:gap-2 sm:rounded-full sm:px-4 sm:text-sm ${
                 active
-                  ? "bg-brand text-brand-foreground shadow-sm"
-                  : "text-slate-600 hover:bg-slate-100 hover:text-slate-900"
+                  ? "bg-brand text-white shadow-sm"
+                  : "text-ink-muted hover:bg-field hover:text-ink"
               }`}
               key={tab.id}
               onClick={() => setActiveTab(tab.id)}

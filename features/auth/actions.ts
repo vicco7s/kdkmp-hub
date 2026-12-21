@@ -1,6 +1,9 @@
 "use server";
 
-import { cookies } from "next/headers";
+import { and, eq } from "drizzle-orm";
+import { cookies, headers } from "next/headers";
+import { db } from "@/db";
+import { koperasiInvites, userProfiles } from "@/db/schema";
 import {
   getResolvedAuthState,
   resolveAuthStateForSessionUser,
@@ -8,6 +11,13 @@ import {
 } from "@/lib/auth/guards";
 import { auth } from "@/lib/auth/server";
 import { type ActionResult, isValidEmail, normalizeEmail } from "@/lib/format";
+import { extractClientIp } from "@/lib/security/helpers";
+import { consumeRateLimit } from "@/lib/security/rate-limit";
+import {
+  validateRequestedKoperasiName,
+  verifySignUpAntiSpamChecks,
+} from "./signup-guards";
+import { getActiveSignupRegistrationCode } from "./signup-settings";
 
 type NeonAuthErrorLike = {
   code?: unknown;
@@ -238,8 +248,12 @@ export async function signInAction(
     };
   }
 
-  let sessionUser: { id: string; email: string; name?: string | null } | null =
-    null;
+  let sessionUser: {
+    id: string;
+    email: string;
+    name?: string | null;
+    emailVerified?: boolean | null;
+  } | null = null;
 
   try {
     const { data, error } = await auth.signIn.email({ email, password });
@@ -304,10 +318,14 @@ export async function signUpAction(
   formData: FormData,
 ): Promise<ActionResult<{ redirectTo: string }>> {
   const fullName = readFormString(formData, "name").trim();
+  const requestedKoperasiRaw = readFormString(formData, "requestedKoperasiName");
   const email = normalizeEmail(readFormString(formData, "email"));
   const password = readFormString(formData, "password");
   const hasConfirmField = formData.has("confirmPassword");
   const confirmPassword = readFormString(formData, "confirmPassword");
+  const honeypotValue = readFormString(formData, "website");
+  const formRenderedAtRaw = readFormString(formData, "formRenderedAt");
+  const submittedCode = readFormString(formData, "registrationCode");
 
   if (fullName.length < 2) {
     return {
@@ -324,6 +342,16 @@ export async function signUpAction(
       data: null,
     };
   }
+
+  const originValidation = validateRequestedKoperasiName(requestedKoperasiRaw);
+  if (!originValidation.ok) {
+    return {
+      success: false,
+      message: originValidation.message,
+      data: null,
+    };
+  }
+  const requestedKoperasiName = originValidation.value;
 
   if (!isValidEmail(email)) {
     return {
@@ -357,8 +385,60 @@ export async function signUpAction(
     };
   }
 
-  let sessionUser: { id: string; email: string; name?: string | null } | null =
-    null;
+  // Persistent IP rate limit before hitting Neon Auth.
+  const requestHeaders = await headers();
+  const clientIp = extractClientIp(requestHeaders);
+  const rateLimit = await consumeRateLimit({
+    key: `signup:ip:${clientIp}`,
+    maxRequests: 5,
+    windowMs: 60 * 60 * 1000,
+  });
+  if (!rateLimit.allowed) {
+    return {
+      success: false,
+      message:
+        "Terlalu banyak percobaan pendaftaran dari jaringan ini. Coba lagi nanti.",
+      data: null,
+    };
+  }
+
+  // Check pending invite & active registration code before creating account.
+  const [[pendingInvite], signupCodeConfig] = await Promise.all([
+    db
+      .select({ id: koperasiInvites.id })
+      .from(koperasiInvites)
+      .where(
+        and(
+          eq(koperasiInvites.email, email),
+          eq(koperasiInvites.status, "PENDING"),
+        ),
+      )
+      .limit(1),
+    getActiveSignupRegistrationCode(),
+  ]);
+
+  const antiSpamCheck = verifySignUpAntiSpamChecks({
+    honeypotValue,
+    formRenderedAtRaw,
+    nowMs: Date.now(),
+    submittedCode,
+    requiredCode: signupCodeConfig.code,
+    hasPendingInvite: Boolean(pendingInvite),
+  });
+  if (!antiSpamCheck.ok) {
+    return {
+      success: false,
+      message: antiSpamCheck.message,
+      data: null,
+    };
+  }
+
+  let sessionUser: {
+    id: string;
+    email: string;
+    name?: string | null;
+    emailVerified?: boolean | null;
+  } | null = null;
   let hasSessionToken = false;
 
   try {
@@ -390,6 +470,28 @@ export async function signUpAction(
       message: "Pendaftaran gagal diselesaikan. Silakan coba kembali.",
       data: null,
     };
+  }
+
+  // Persist requestedKoperasiName immediately (even when email verification is pending).
+  try {
+    await db
+      .insert(userProfiles)
+      .values({
+        userId: sessionUser.id,
+        email,
+        fullName,
+        requestedKoperasiName,
+      })
+      .onConflictDoUpdate({
+        target: userProfiles.userId,
+        set: {
+          fullName,
+          requestedKoperasiName,
+          updatedAt: new Date(),
+        },
+      });
+  } catch {
+    // Do not leak DB errors; sign-up succeeded in Neon Auth.
   }
 
   if (!hasSessionToken) {

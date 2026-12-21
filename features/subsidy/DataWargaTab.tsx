@@ -17,6 +17,7 @@ import type { BeneficiaryFilterMode, ManagedBeneficiaryItem } from "./types";
 
 type DataWargaTabProps = {
   slug: string;
+  canManage: boolean;
   refreshKey: number;
   onAddSingle: () => void;
   onAddFamily: () => void;
@@ -33,6 +34,7 @@ const FILTER_OPTIONS: { id: BeneficiaryFilterMode; label: string }[] = [
 
 export function DataWargaTab({
   slug,
+  canManage,
   refreshKey,
   onAddSingle,
   onAddFamily,
@@ -99,17 +101,19 @@ export function DataWargaTab({
             <Upload aria-hidden="true" className="h-4 w-4" />
             <span>Import Excel</span>
           </button>
-          <a
-            className="inline-flex h-11 items-center gap-1.5 rounded-xl bg-emerald-700 px-3.5 text-xs font-bold text-white transition-colors hover:bg-emerald-800"
-            download
-            href={`/api/k/${slug}/export/warga?${new URLSearchParams({
-              filter,
-              ...(query.trim() ? { query: query.trim() } : {}),
-            }).toString()}`}
-          >
-            <FileSpreadsheet aria-hidden="true" className="h-4 w-4" />
-            <span>Excel</span>
-          </a>
+          {canManage ? (
+            <a
+              className="inline-flex h-11 items-center gap-1.5 rounded-xl bg-emerald-700 px-3.5 text-xs font-bold text-white transition-colors hover:bg-emerald-800"
+              download
+              href={`/api/k/${slug}/export/warga?${new URLSearchParams({
+                filter,
+                ...(query.trim() ? { query: query.trim() } : {}),
+              }).toString()}`}
+            >
+              <FileSpreadsheet aria-hidden="true" className="h-4 w-4" />
+              <span>Excel</span>
+            </a>
+          ) : null}
           <button
             className="inline-flex h-11 items-center gap-1.5 rounded-xl border border-brand-border bg-brand-soft px-4 text-xs font-bold text-brand hover:bg-brand-border/30"
             onClick={onAddFamily}

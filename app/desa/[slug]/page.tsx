@@ -15,11 +15,11 @@ export const metadata: Metadata = {
 
 function PortalSkeleton() {
   return (
-    <main className="min-h-screen bg-[#F8FAFC] px-4 py-8 sm:py-12">
+    <main className="min-h-screen bg-canvas px-4 py-8 sm:py-12">
       <div aria-busy="true" className="mx-auto max-w-3xl space-y-6">
-        <div className="h-24 animate-pulse rounded-2xl bg-white shadow-sm" />
-        <div className="h-44 animate-pulse rounded-2xl bg-white shadow-sm" />
-        <div className="h-56 animate-pulse rounded-2xl bg-white shadow-sm" />
+        <div className="h-24 animate-pulse rounded-3xl bg-white shadow-sm" />
+        <div className="h-44 animate-pulse rounded-3xl bg-white shadow-sm" />
+        <div className="h-56 animate-pulse rounded-3xl bg-white shadow-sm" />
       </div>
     </main>
   );
@@ -46,23 +46,23 @@ async function VillagePortalContent({
 
   if (data.status === "UNAVAILABLE") {
     return (
-      <main className="flex min-h-screen items-center justify-center bg-[#F8FAFC] px-4 py-12">
-        <section className="w-full max-w-lg rounded-2xl border border-slate-200 bg-white p-8 text-center shadow-sm">
-          <div className="mx-auto inline-flex size-14 items-center justify-center rounded-2xl bg-slate-100 text-slate-500">
+      <main className="flex min-h-screen items-center justify-center bg-canvas px-4 py-12">
+        <section className="w-full max-w-lg rounded-3xl border border-line bg-white p-8 text-center shadow-card-lg">
+          <div className="mx-auto inline-flex size-14 items-center justify-center rounded-2xl bg-field text-ink-muted">
             <Lock aria-hidden="true" className="h-7 w-7" />
           </div>
-          <h1 className="mt-4 text-xl font-extrabold text-slate-900">
+          <h1 className="mt-4 text-xl font-bold text-ink">
             Portal belum tersedia
           </h1>
-          <p className="mt-2 text-sm text-slate-600">
+          <p className="mt-2 text-sm text-ink-muted">
             Layanan informasi stok dan cek kuota subsidi publik untuk{" "}
-            <span className="font-semibold text-slate-900">
+            <span className="font-semibold text-ink">
               {data.koperasiName}
             </span>{" "}
             sedang tidak aktif saat ini.
           </p>
           <Link
-            className="mt-6 inline-flex h-12 items-center justify-center gap-2 rounded-xl border border-slate-300 bg-white px-5 text-sm font-semibold text-slate-800 hover:bg-slate-50"
+            className="mt-6 inline-flex h-12 items-center justify-center gap-2 rounded-full bg-brand px-5 text-sm font-semibold text-white hover:bg-brand-hover"
             href="/auth/sign-in"
           >
             <LogIn aria-hidden="true" className="h-4 w-4" />
@@ -76,25 +76,22 @@ async function VillagePortalContent({
   const logoSrc = data.koperasi.logoUrl || "/assets/logo/kdkmp.png";
 
   return (
-    <main className="min-h-screen bg-[#F8FAFC] px-4 py-6 sm:py-10">
+    <main className="min-h-screen bg-canvas px-4 py-6 sm:py-10">
       <div className="mx-auto max-w-3xl space-y-6">
-        <header className="flex flex-col justify-between gap-4 rounded-2xl border border-slate-200 bg-white p-5 shadow-sm sm:flex-row sm:items-center">
+        <header className="flex flex-col justify-between gap-4 rounded-3xl border border-line bg-white p-5 shadow-card sm:flex-row sm:items-center">
           <div className="flex items-center gap-3.5">
             {/* eslint-disable-next-line @next/next/no-img-element */}
             <img
               alt={`Logo ${data.koperasi.name}`}
-              className="size-12 shrink-0 rounded-xl border border-slate-200 bg-white object-contain p-1"
+              className="size-12 shrink-0 object-contain"
               src={logoSrc}
             />
             <div className="min-w-0">
-              <p className="text-[11px] font-extrabold uppercase tracking-wider text-brand">
-                Portal Informasi Warga
-              </p>
-              <h1 className="truncate text-lg font-extrabold tracking-tight text-slate-900 sm:text-xl">
+              <h1 className="truncate text-lg font-bold tracking-tight text-ink sm:text-xl">
                 {data.koperasi.name}
               </h1>
               {data.koperasi.address ? (
-                <p className="mt-0.5 flex items-center gap-1 text-xs text-slate-600">
+                <p className="mt-0.5 flex items-center gap-1 text-xs text-ink-muted">
                   <MapPin aria-hidden="true" className="h-3.5 w-3.5 shrink-0" />
                   <span className="truncate">{data.koperasi.address}</span>
                 </p>
@@ -103,7 +100,7 @@ async function VillagePortalContent({
           </div>
 
           <Link
-            className="inline-flex h-10 shrink-0 items-center justify-center gap-1.5 self-start rounded-xl border border-slate-200 bg-slate-50 px-3.5 text-xs font-bold text-slate-700 transition-colors hover:bg-slate-100 sm:self-auto"
+            className="inline-flex h-10 shrink-0 items-center justify-center gap-1.5 self-start rounded-full bg-field px-4 text-xs font-semibold text-ink transition-colors hover:bg-field-hover sm:self-auto"
             href="/auth/sign-in"
           >
             <LogIn aria-hidden="true" className="h-3.5 w-3.5" />
@@ -113,7 +110,7 @@ async function VillagePortalContent({
 
         <section
           aria-labelledby="public-stock-title"
-          className="space-y-3 rounded-2xl border border-slate-200 bg-white p-5 shadow-sm"
+          className="space-y-3 rounded-3xl border border-line bg-white p-5 shadow-card"
         >
           <div className="flex items-center gap-2">
             <Package aria-hidden="true" className="h-5 w-5 text-brand" />

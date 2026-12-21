@@ -10,7 +10,7 @@ function WorkspaceLayoutSkeleton() {
     <div
       aria-busy="true"
       aria-live="polite"
-      className="flex min-h-screen w-full flex-col bg-[#F8FAFC] lg:flex-row"
+      className="flex min-h-screen w-full flex-col bg-canvas lg:flex-row"
     >
       <div className="h-16 border-b border-slate-200 bg-white lg:hidden" />
       <aside className="hidden lg:flex lg:h-screen lg:w-64 lg:shrink-0 lg:flex-col lg:border-r lg:border-slate-200 lg:bg-white lg:p-5">

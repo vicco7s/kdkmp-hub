@@ -2,7 +2,7 @@ import { Suspense } from "react";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { connection } from "next/server";
-import { ArrowLeft, FileText, Lock, ShieldAlert } from "lucide-react";
+import { ArrowLeft, Lock, ShieldAlert } from "lucide-react";
 import StbPanel from "@/features/documents/stb/StbPanel";
 import { requireKoperasiPageAccess } from "@/lib/auth/guards";
 import { MODULE_META, TIMEZONE_LABELS, isModuleEnabled } from "@/lib/auth/modules";
@@ -82,16 +82,12 @@ async function DokumenContent({
     <div className="space-y-6">
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div>
-          <p className="inline-flex items-center gap-1.5 text-xs font-extrabold uppercase tracking-wider text-brand">
-            <FileText aria-hidden="true" className="h-3.5 w-3.5" />
-            <span>Modul KDKMP</span>
-          </p>
-          <h1 className="mt-1 text-2xl font-extrabold tracking-tight text-slate-900 sm:text-3xl">
+          <h1 className="text-2xl font-bold tracking-tight text-ink sm:text-3xl">
             {MODULE_META.dokumen.label}
           </h1>
-          <p className="mt-1 text-sm text-slate-600">
+          <p className="mt-1 text-sm text-ink-muted">
             Arsip &amp; cetak Surat Terima Barang (STB) Agrinas untuk{" "}
-            <span className="font-semibold text-slate-800">
+            <span className="font-semibold text-ink">
               {ctx.koperasi.name}
             </span>{" "}
             ({timezoneLabel}).

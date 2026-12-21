@@ -303,13 +303,10 @@ export function KoperasiManagerPanel({
       {/* Page Header */}
       <div className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
         <div>
-          <p className="text-xs font-extrabold uppercase tracking-wider text-brand">
-            Panel Superadmin
-          </p>
-          <h1 className="mt-1 text-2xl font-extrabold tracking-tight text-slate-900 sm:text-3xl">
+          <h1 className="text-2xl font-bold tracking-tight text-ink sm:text-3xl">
             Kelola Koperasi (KDKMP)
           </h1>
-          <p className="mt-1 text-sm text-slate-600">
+          <p className="mt-1 text-sm text-ink-muted">
             Atur profil desa, saklar modul aktif, status operasional, dan akses
             langsung ke setiap workspace KDKMP.
           </p>
@@ -318,7 +315,7 @@ export function KoperasiManagerPanel({
         <button
           type="button"
           onClick={openCreateModal}
-          className="inline-flex h-12 shrink-0 items-center justify-center gap-2 rounded-xl bg-brand px-5 text-sm font-semibold text-brand-foreground shadow-sm transition-colors hover:bg-brand-hover focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand"
+          className="inline-flex h-12 shrink-0 items-center justify-center gap-2 rounded-full bg-brand px-5 text-sm font-semibold text-white shadow-cta transition-colors hover:bg-brand-hover focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand"
         >
           <Plus aria-hidden="true" className="h-4 w-4" />
           <span>Tambah KDKMP</span>

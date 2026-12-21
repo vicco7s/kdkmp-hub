@@ -516,17 +516,17 @@ export default function StbPanel({
       {/* ================================================================== */}
       {/*           TAMPILAN UTAMA: RIWAYAT ARSIP STB PALING DEPAN           */}
       {/* ================================================================== */}
-      <section className="rounded-2xl border border-slate-200/80 bg-white p-4 shadow-xs sm:p-5">
-        <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-100 pb-3.5">
-          <div className="flex items-center gap-2.5">
-            <span className="grid size-9 shrink-0 place-items-center rounded-xl bg-brand-soft text-brand">
-              <History aria-hidden="true" size={18} />
+      <section className="rounded-3xl border border-line bg-white p-4 shadow-card sm:p-6">
+        <div className="flex flex-wrap items-center justify-between gap-4 rounded-2xl bg-brand p-5 text-white">
+          <div className="flex items-center gap-3">
+            <span className="grid size-11 shrink-0 place-items-center rounded-2xl bg-white/10 text-brand-accent">
+              <History aria-hidden="true" size={20} />
             </span>
             <div>
-              <h2 className="text-base font-extrabold text-slate-900 sm:text-lg">
+              <h2 className="text-base font-bold text-white sm:text-lg">
                 Riwayat Arsip STB
               </h2>
-              <p className="text-xs text-slate-500">
+              <p className="text-xs text-white/75">
                 {totalActive} aktif
                 {totalVoided > 0 ? ` · ${totalVoided} dibatalkan (Void)` : ""}
               </p>
@@ -537,7 +537,7 @@ export default function StbPanel({
             <a
               href={`/api/k/${koperasiSlug}/export/stb?includeVoided=${includeVoid ? "true" : "false"}`}
               download
-              className="inline-flex h-12 items-center gap-2 rounded-xl border border-emerald-200 bg-emerald-50 px-3.5 text-xs font-extrabold text-emerald-800 transition hover:bg-emerald-100 sm:px-4 sm:text-sm"
+              className="inline-flex h-12 items-center gap-2 rounded-full bg-white/12 px-4 text-xs font-semibold text-white transition hover:bg-white/20 sm:text-sm"
             >
               <FileSpreadsheet aria-hidden="true" size={16} />
               <span>Excel</span>
@@ -545,7 +545,7 @@ export default function StbPanel({
             <button
               type="button"
               onClick={handleOpenCreateModal}
-              className="inline-flex h-12 items-center gap-2 rounded-xl bg-brand px-4 text-sm font-extrabold text-white shadow-xs transition hover:bg-brand-hover sm:px-5"
+              className="inline-flex h-12 items-center gap-2 rounded-full bg-brand-accent px-5 text-sm font-bold text-brand shadow-xs transition hover:bg-brand-accent-hover"
             >
               <Plus aria-hidden="true" size={17} />
               <span>Tambah STB</span>
@@ -598,11 +598,11 @@ export default function StbPanel({
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
               placeholder="Cari nomor STB, No DO, No PO, pengirim, atau nama barang (mis. pupuk)..."
-              className="h-11 w-full rounded-xl border border-slate-200 bg-slate-50/70 pr-3 pl-10 text-sm text-slate-900 outline-none transition focus:border-brand focus:bg-white"
+              className="h-12 w-full rounded-2xl border border-transparent bg-field pr-4 pl-10 text-sm text-ink outline-none transition placeholder:text-ink-placeholder focus:border-brand focus:bg-white focus:ring-2 focus:ring-brand/15"
             />
           </div>
 
-          <label className="inline-flex h-11 shrink-0 cursor-pointer items-center gap-2 rounded-xl border border-slate-200 bg-slate-50 px-3.5 text-xs font-semibold text-slate-700">
+          <label className="inline-flex h-12 shrink-0 cursor-pointer items-center gap-2 rounded-full bg-field px-4 text-xs font-semibold text-ink-soft">
             <input
               type="checkbox"
               checked={includeVoid}

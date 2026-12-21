@@ -27,14 +27,14 @@ export function RefreshStatusButton({
   const style =
     variant === "primary"
       ? "bg-brand text-brand-foreground hover:bg-brand-hover active:opacity-95"
-      : "border border-slate-300 bg-white text-slate-800 hover:bg-slate-50 active:bg-slate-100";
+      : "border border-line bg-white text-ink hover:bg-field active:bg-field-hover";
 
   return (
     <button
       type="button"
       onClick={handleRefresh}
       disabled={isPending}
-      className={`inline-flex h-12 w-full items-center justify-center gap-2 rounded-xl px-4 text-sm font-semibold transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand disabled:cursor-not-allowed disabled:opacity-60 ${style} ${className}`}
+      className={`inline-flex h-12 w-full items-center justify-center gap-2 rounded-full px-4 text-sm font-semibold transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand disabled:cursor-not-allowed disabled:opacity-60 ${style} ${className}`}
     >
       <RefreshCw
         className={`h-4 w-4 ${isPending ? "animate-spin" : ""}`}

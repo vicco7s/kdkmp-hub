@@ -6,7 +6,10 @@ import {
   ArrowLeftRight,
   Ban,
   CheckCircle2,
+  ChevronDown,
+  ChevronRight,
   Clock,
+  Copy,
   Eye,
   EyeOff,
   KeyRound,
@@ -18,16 +21,19 @@ import {
   Users,
   X,
 } from "lucide-react";
+import type { SignupRegistrationCodeConfig } from "@/features/auth/signup-settings";
 import type { KoperasiRole } from "@/lib/auth/modules";
 import { formatDateTimeIndonesia } from "@/lib/format";
 import {
   approvePendingUserAction,
   createManagedUserAction,
+  rejectPendingUserAction,
   resetUserPasswordAction,
   toggleMembershipStatusAction,
   toggleUserBanAction,
   transferUserKoperasiAction,
   updateMembershipRoleAction,
+  updateSignupRegistrationCodeAction,
 } from "./actions";
 import type { KoperasiOption, ManagedUserItem, PendingUserItem } from "./types";
 
@@ -47,12 +53,14 @@ type UserManagerPanelProps = {
   pendingUsers: PendingUserItem[];
   memberships: ManagedUserItem[];
   koperasis: KoperasiOption[];
+  signupCodeConfig: SignupRegistrationCodeConfig;
 };
 
 export function UserManagerPanel({
   pendingUsers,
   memberships,
   koperasis,
+  signupCodeConfig,
 }: UserManagerPanelProps) {
   const activeKoperasis = useMemo(
     () => koperasis.filter((k) => k.isActive),
@@ -65,6 +73,18 @@ export function UserManagerPanel({
   const [koperasiFilter, setKoperasiFilter] = useState<string>("ALL");
   const [statusFilter, setStatusFilter] = useState<"ALL" | "ACTIVE" | "DISABLED">(
     "ALL",
+  );
+  const [signupCodeInput, setSignupCodeInput] = useState(signupCodeConfig.code);
+  const [copiedCode, setCopiedCode] = useState(false);
+  const [showRejectedPending, setShowRejectedPending] = useState(false);
+
+  const activePendingUsers = useMemo(
+    () => pendingUsers.filter((u) => u.isActive),
+    [pendingUsers],
+  );
+  const rejectedPendingUsers = useMemo(
+    () => pendingUsers.filter((u) => !u.isActive),
+    [pendingUsers],
   );
 
   // Per-pending-user approval selections
@@ -381,18 +401,62 @@ export function UserManagerPanel({
     });
   }
 
+  function handleSaveSignupCode(nextCode: string) {
+    setFeedback(null);
+    setBusyId("signup-code");
+    startTransition(async () => {
+      const fd = new FormData();
+      fd.set("code", nextCode);
+      const result = await updateSignupRegistrationCodeAction(fd);
+      setBusyId(null);
+      if (!result.success) {
+        setFeedback({ kind: "error", message: result.message });
+        return;
+      }
+      setSignupCodeInput(result.data.code);
+      setFeedback({ kind: "success", message: result.message });
+    });
+  }
+
+  async function handleCopySignupCode() {
+    if (!signupCodeConfig.code) return;
+    try {
+      await navigator.clipboard.writeText(signupCodeConfig.code);
+      setCopiedCode(true);
+      setTimeout(() => setCopiedCode(false), 2000);
+    } catch {
+      setFeedback({
+        kind: "success",
+        message: `Kode pendaftaran aktif: ${signupCodeConfig.code}`,
+      });
+    }
+  }
+
+  function handleRejectPending(user: PendingUserItem) {
+    setFeedback(null);
+    setBusyId(`reject:${user.userId}`);
+    startTransition(async () => {
+      const fd = new FormData();
+      fd.set("userId", user.userId);
+      const result = await rejectPendingUserAction(fd);
+      setBusyId(null);
+      if (!result.success) {
+        setFeedback({ kind: "error", message: result.message });
+        return;
+      }
+      setFeedback({ kind: "success", message: result.message });
+    });
+  }
+
   return (
     <div className="space-y-6">
       {/* Header */}
       <div className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
         <div>
-          <p className="text-xs font-extrabold uppercase tracking-wider text-brand">
-            Panel Superadmin
-          </p>
-          <h1 className="mt-1 text-2xl font-extrabold tracking-tight text-slate-900 sm:text-3xl">
+          <h1 className="text-2xl font-bold tracking-tight text-ink sm:text-3xl">
             Pengguna &amp; Persetujuan
           </h1>
-          <p className="mt-1 text-sm text-slate-600">
+          <p className="mt-1 text-sm text-ink-muted">
             Setujui akun pending, buat akun langsung untuk pengurus desa, pindah
             KDKMP, reset password, atau blokir akun.
           </p>
@@ -402,7 +466,7 @@ export function UserManagerPanel({
           type="button"
           onClick={openCreateModal}
           disabled={activeKoperasis.length === 0}
-          className="inline-flex h-12 shrink-0 items-center justify-center gap-2 rounded-xl bg-brand px-5 text-sm font-semibold text-brand-foreground shadow-sm transition-colors hover:bg-brand-hover focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand disabled:opacity-50"
+          className="inline-flex h-12 shrink-0 items-center justify-center gap-2 rounded-full bg-brand px-5 text-sm font-semibold text-white shadow-cta transition-colors hover:bg-brand-hover focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand disabled:opacity-50"
         >
           <UserPlus aria-hidden="true" className="h-4 w-4" />
           <span>Buat Akun Langsung</span>
@@ -445,89 +509,167 @@ export function UserManagerPanel({
         </div>
       ) : null}
 
+      {/* Proteksi Pendaftaran & Kode Akses */}
+      <section className="rounded-3xl border border-line bg-white p-4 shadow-card sm:p-5">
+        <div className="flex flex-col gap-4 lg:flex-row lg:items-center lg:justify-between">
+          <div className="flex items-start gap-3">
+            <span className="inline-flex size-10 shrink-0 items-center justify-center rounded-2xl bg-brand text-brand-accent">
+              <ShieldCheck aria-hidden="true" className="h-5 w-5" />
+            </span>
+            <div>
+              <div className="flex flex-wrap items-center gap-2">
+                <h2 className="text-sm font-bold text-ink sm:text-base">
+                  Proteksi Pendaftaran &amp; Kode Akses
+                </h2>
+                <span
+                  className={`rounded-full px-2.5 py-0.5 text-[11px] font-bold ${
+                    signupCodeConfig.code.length > 0
+                      ? "bg-brand-soft text-brand"
+                      : "bg-amber-50 text-amber-800"
+                  }`}
+                >
+                  {signupCodeConfig.code.length > 0 ? "Kode Aktif" : "Terbuka"}
+                </span>
+              </div>
+              <p className="mt-0.5 text-xs text-ink-muted">
+                {signupCodeConfig.code.length > 0
+                  ? "Pendaftar mandiri wajib memasukkan kode ini (kecuali email sudah diundang). Bagikan via WhatsApp ke calon manager desa."
+                  : "Tanpa kode akses, pendaftaran tetap dilindungi batas IP (5/jam) dan jebakan bot (honeypot)."}
+              </p>
+            </div>
+          </div>
+
+          <form
+            action={() => handleSaveSignupCode(signupCodeInput)}
+            className="flex flex-wrap items-center gap-2 lg:shrink-0"
+          >
+            <input
+              type="text"
+              aria-label="Kode pendaftaran rahasia"
+              placeholder="Contoh: KDKMP-2026"
+              value={signupCodeInput}
+              onChange={(e) => setSignupCodeInput(e.target.value.toUpperCase())}
+              disabled={busyId === "signup-code"}
+              maxLength={40}
+              className="h-11 w-44 rounded-full border border-transparent bg-field px-4 text-xs font-bold uppercase tracking-wider text-ink placeholder:normal-case placeholder:font-normal placeholder:tracking-normal placeholder:text-ink-placeholder focus:border-brand focus:bg-white focus:outline-none focus:ring-2 focus:ring-brand/15"
+            />
+            {signupCodeConfig.code.length > 0 ? (
+              <button
+                type="button"
+                onClick={handleCopySignupCode}
+                className="inline-flex h-11 items-center gap-1.5 rounded-full bg-field px-3.5 text-xs font-semibold text-ink-soft transition-colors hover:bg-field-hover"
+              >
+                <Copy aria-hidden="true" className="h-3.5 w-3.5" />
+                <span>{copiedCode ? "Disalin" : "Salin"}</span>
+              </button>
+            ) : null}
+            <button
+              type="submit"
+              disabled={busyId === "signup-code"}
+              className="inline-flex h-11 items-center justify-center gap-1.5 rounded-full bg-brand px-4 text-xs font-semibold text-white transition-colors hover:bg-brand-hover disabled:opacity-50"
+            >
+              {busyId === "signup-code" ? (
+                <Loader2 aria-hidden="true" className="h-3.5 w-3.5 animate-spin" />
+              ) : null}
+              <span>Simpan</span>
+            </button>
+            {signupCodeConfig.code.length > 0 ? (
+              <button
+                type="button"
+                disabled={busyId === "signup-code"}
+                onClick={() => handleSaveSignupCode("")}
+                className="inline-flex h-11 items-center justify-center rounded-full border border-line bg-white px-3.5 text-xs font-semibold text-ink-muted transition-colors hover:bg-canvas hover:text-ink disabled:opacity-50"
+              >
+                Nonaktifkan
+              </button>
+            ) : null}
+          </form>
+        </div>
+      </section>
+
       {/* Pending Approval Queue */}
-      <section className="rounded-2xl border border-slate-200 bg-white shadow-sm">
-        <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 px-4 py-3.5 sm:px-6">
-          <div className="flex items-center gap-2.5">
+      <section className="rounded-3xl border border-line bg-white shadow-card">
+        <div className="flex flex-wrap items-center justify-between gap-2 border-b border-line-soft px-4 py-4 sm:px-6">
+          <div className="flex items-center gap-3">
             <span
-              className={`inline-flex size-9 items-center justify-center rounded-xl ${
-                pendingUsers.length > 0
+              className={`inline-flex size-10 items-center justify-center rounded-2xl ${
+                activePendingUsers.length > 0
                   ? "bg-amber-100 text-amber-800"
-                  : "bg-slate-100 text-slate-500"
+                  : "bg-field text-ink-subtle"
               }`}
             >
               <Clock aria-hidden="true" className="h-4 w-4" />
             </span>
             <div>
-              <h2 className="text-base font-extrabold text-slate-900">
+              <h2 className="text-base font-bold text-ink">
                 Antrian Persetujuan Pending
               </h2>
-              <p className="text-xs text-slate-500">
-                Hanya menampilkan akun mandiri yang belum memiliki keanggotaan
-                KDKMP sama sekali.
+              <p className="text-xs text-ink-muted">
+                Akun mandiri yang belum terhubung ke KDKMP mana pun.
               </p>
             </div>
           </div>
 
           <span
-            className={`rounded-full px-3 py-1 text-xs font-extrabold tabular-nums ${
-              pendingUsers.length > 0
+            className={`rounded-full px-3 py-1 text-xs font-bold tabular-nums ${
+              activePendingUsers.length > 0
                 ? "bg-amber-100 text-amber-900"
-                : "bg-slate-100 text-slate-600"
+                : "bg-field text-ink-muted"
             }`}
           >
-            {pendingUsers.length} Pending
+            {activePendingUsers.length} Pending
           </span>
         </div>
 
         <div className="p-4 sm:p-6">
-          {pendingUsers.length === 0 ? (
-            <div className="rounded-xl border border-dashed border-slate-200 bg-slate-50/60 px-4 py-8 text-center">
+          {activePendingUsers.length === 0 ? (
+            <div className="rounded-2xl border border-dashed border-line-dashed bg-canvas px-4 py-8 text-center">
               <UserCheck
                 aria-hidden="true"
-                className="mx-auto h-8 w-8 text-emerald-500"
+                className="mx-auto h-8 w-8 text-emerald-600"
               />
-              <p className="mt-2 text-sm font-bold text-slate-900">
+              <p className="mt-2 text-sm font-bold text-ink">
                 Semua akun telah diproses
               </p>
-              <p className="mt-0.5 text-xs text-slate-500">
+              <p className="mt-0.5 text-xs text-ink-muted">
                 Pendaftar baru tanpa undangan akan otomatis muncul di sini.
               </p>
             </div>
           ) : (
             <div className="space-y-3">
-              {pendingUsers.map((user) => {
+              {activePendingUsers.map((user) => {
                 const sel = getPendingSelection(user.userId);
                 const isApproving = busyId === `approve:${user.userId}`;
+                const isRejecting = busyId === `reject:${user.userId}`;
                 const displayName = user.fullName.trim() || "(Tanpa Nama)";
 
                 return (
                   <div
                     key={user.userId}
-                    className="rounded-xl border border-slate-200 bg-slate-50/60 p-4"
+                    className="rounded-2xl border border-line bg-canvas p-4"
                   >
                     <div className="flex flex-col gap-4 lg:flex-row lg:items-center lg:justify-between">
                       <div className="min-w-0">
                         <div className="flex flex-wrap items-center gap-2">
-                          <p className="truncate text-sm font-extrabold text-slate-900">
+                          <p className="truncate text-sm font-bold text-ink">
                             {displayName}
                           </p>
-                          {!user.isActive ? (
-                            <span className="rounded-full border border-red-200 bg-red-50 px-2 py-0.5 text-[10px] font-bold text-red-800">
-                              Akun Diblokir
+                          {user.requestedKoperasiName.trim() ? (
+                            <span className="rounded-full bg-brand-soft px-2.5 py-0.5 text-[11px] font-bold text-brand">
+                              Asal: {user.requestedKoperasiName}
                             </span>
                           ) : null}
                           {user.pendingInviteKoperasiName ? (
-                            <span className="rounded-full border border-sky-200 bg-sky-50 px-2 py-0.5 text-[10px] font-bold text-sky-800">
+                            <span className="rounded-full bg-sky-100 px-2.5 py-0.5 text-[11px] font-bold text-sky-800">
                               Diundang ke {user.pendingInviteKoperasiName} (
                               {user.pendingInviteRole})
                             </span>
                           ) : null}
                         </div>
-                        <p className="mt-0.5 break-all text-xs font-medium text-slate-600">
+                        <p className="mt-1 break-all text-xs font-medium text-ink-muted">
                           {user.email}
                         </p>
-                        <p className="mt-1 text-[11px] text-slate-400">
+                        <p className="mt-1 text-[11px] text-ink-faint">
                           Terdaftar: {formatDateTimeIndonesia(user.createdAt)}
                         </p>
                       </div>
@@ -541,8 +683,12 @@ export function UserManagerPanel({
                               koperasiId: e.target.value,
                             })
                           }
-                          disabled={isApproving || activeKoperasis.length === 0}
-                          className="h-12 min-w-[190px] rounded-xl border border-slate-300 bg-white px-3 text-sm text-slate-900 focus:border-brand focus:outline-none focus:ring-2 focus:ring-brand/20"
+                          disabled={
+                            isApproving ||
+                            isRejecting ||
+                            activeKoperasis.length === 0
+                          }
+                          className="h-11 min-w-[190px] rounded-full border border-transparent bg-white px-4 text-sm text-ink shadow-2xs focus:border-brand focus:outline-none focus:ring-2 focus:ring-brand/15"
                         >
                           {activeKoperasis.length === 0 ? (
                             <option value="">Belum ada KDKMP aktif</option>
@@ -563,8 +709,8 @@ export function UserManagerPanel({
                               role: e.target.value as KoperasiRole,
                             })
                           }
-                          disabled={isApproving}
-                          className="h-12 rounded-xl border border-slate-300 bg-white px-3 text-sm text-slate-900 focus:border-brand focus:outline-none focus:ring-2 focus:ring-brand/20"
+                          disabled={isApproving || isRejecting}
+                          className="h-11 rounded-full border border-transparent bg-white px-4 text-sm text-ink shadow-2xs focus:border-brand focus:outline-none focus:ring-2 focus:ring-brand/15"
                         >
                           <option value="PEGAWAI">Pegawai</option>
                           <option value="ADMIN">Admin KDKMP</option>
@@ -574,11 +720,11 @@ export function UserManagerPanel({
                           type="button"
                           disabled={
                             isApproving ||
-                            !user.isActive ||
+                            isRejecting ||
                             activeKoperasis.length === 0
                           }
                           onClick={() => handleApprovePending(user)}
-                          className="inline-flex h-12 items-center justify-center gap-1.5 rounded-xl bg-brand px-4 text-sm font-semibold text-brand-foreground transition-colors hover:bg-brand-hover disabled:cursor-not-allowed disabled:opacity-50"
+                          className="inline-flex h-11 items-center justify-center gap-1.5 rounded-full bg-brand px-4 text-sm font-semibold text-white transition-colors hover:bg-brand-hover disabled:cursor-not-allowed disabled:opacity-50"
                         >
                           {isApproving ? (
                             <Loader2
@@ -593,31 +739,19 @@ export function UserManagerPanel({
 
                         <button
                           type="button"
-                          onClick={() =>
-                            openBanModal({
-                              userId: user.userId,
-                              fullName: displayName,
-                              email: user.email,
-                              nextIsActive: !user.isActive,
-                            })
-                          }
-                          className={`inline-flex h-12 items-center justify-center gap-1.5 rounded-xl border px-3.5 text-sm font-semibold transition-colors ${
-                            user.isActive
-                              ? "border-red-200 bg-white text-red-700 hover:bg-red-50"
-                              : "border-emerald-300 bg-emerald-50 text-emerald-800 hover:bg-emerald-100"
-                          }`}
+                          disabled={isApproving || isRejecting}
+                          onClick={() => handleRejectPending(user)}
+                          className="inline-flex h-11 items-center justify-center gap-1.5 rounded-full bg-red-50 px-4 text-sm font-semibold text-red-700 transition-colors hover:bg-red-100 disabled:cursor-not-allowed disabled:opacity-50"
                         >
-                          {user.isActive ? (
-                            <Ban aria-hidden="true" className="h-4 w-4" />
-                          ) : (
-                            <ShieldCheck
+                          {isRejecting ? (
+                            <Loader2
                               aria-hidden="true"
-                              className="h-4 w-4"
+                              className="h-4 w-4 animate-spin"
                             />
+                          ) : (
+                            <Ban aria-hidden="true" className="h-4 w-4" />
                           )}
-                          <span>
-                            {user.isActive ? "Blokir" : "Buka Blokir"}
-                          </span>
+                          <span>Tolak &amp; Blokir</span>
                         </button>
                       </div>
                     </div>
@@ -626,6 +760,72 @@ export function UserManagerPanel({
               })}
             </div>
           )}
+
+          {rejectedPendingUsers.length > 0 ? (
+            <div className="mt-5 border-t border-line pt-4">
+              <button
+                type="button"
+                onClick={() => setShowRejectedPending((prev) => !prev)}
+                className="inline-flex items-center gap-1.5 rounded-full bg-field px-3.5 py-2 text-xs font-semibold text-ink-secondary transition-colors hover:bg-field-hover"
+              >
+                {showRejectedPending ? (
+                  <ChevronDown aria-hidden="true" className="h-3.5 w-3.5" />
+                ) : (
+                  <ChevronRight aria-hidden="true" className="h-3.5 w-3.5" />
+                )}
+                <span>Ditolak / Diblokir ({rejectedPendingUsers.length})</span>
+              </button>
+
+              {showRejectedPending ? (
+                <div className="mt-3 space-y-2.5">
+                  {rejectedPendingUsers.map((user) => {
+                    const displayName = user.fullName.trim() || "(Tanpa Nama)";
+                    return (
+                      <div
+                        key={user.userId}
+                        className="flex flex-col gap-3 rounded-2xl border border-red-100 bg-red-50/40 p-3.5 sm:flex-row sm:items-center sm:justify-between"
+                      >
+                        <div className="min-w-0">
+                          <div className="flex flex-wrap items-center gap-2">
+                            <p className="truncate text-sm font-bold text-ink">
+                              {displayName}
+                            </p>
+                            <span className="rounded-full bg-red-100 px-2.5 py-0.5 text-[10px] font-bold text-red-800">
+                              Diblokir
+                            </span>
+                            {user.requestedKoperasiName.trim() ? (
+                              <span className="rounded-full bg-white px-2.5 py-0.5 text-[10px] font-semibold text-ink-muted">
+                                Asal: {user.requestedKoperasiName}
+                              </span>
+                            ) : null}
+                          </div>
+                          <p className="mt-0.5 break-all text-xs text-ink-muted">
+                            {user.email}
+                          </p>
+                        </div>
+
+                        <button
+                          type="button"
+                          onClick={() =>
+                            openBanModal({
+                              userId: user.userId,
+                              fullName: displayName,
+                              email: user.email,
+                              nextIsActive: true,
+                            })
+                          }
+                          className="inline-flex h-10 shrink-0 items-center justify-center gap-1.5 rounded-full bg-brand-soft px-4 text-xs font-semibold text-brand transition-colors hover:bg-brand-soft-hover"
+                        >
+                          <ShieldCheck aria-hidden="true" className="h-3.5 w-3.5" />
+                          <span>Buka Blokir</span>
+                        </button>
+                      </div>
+                    );
+                  })}
+                </div>
+              ) : null}
+            </div>
+          ) : null}
         </div>
       </section>
 

@@ -161,19 +161,19 @@ export function PenyaluranTab({
 
   return (
     <div className="space-y-5">
-      <section className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm sm:p-5">
-        <p className="mb-2.5 text-xs font-bold uppercase tracking-wider text-slate-500">
-          1. Pilih Batch Aktif
+      <section className="rounded-3xl border border-line bg-white p-4 shadow-card sm:p-6">
+        <p className="mb-3 text-sm font-bold text-ink">
+          Pilih Batch Aktif
         </p>
         <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2 lg:grid-cols-3">
           {activeBatches.map((batch) => {
             const isSelected = batch.id === effectiveBatchId;
             return (
               <button
-                className={`flex flex-col items-start rounded-xl border p-3.5 text-left transition-colors ${
+                className={`flex flex-col items-start rounded-2xl p-4 text-left transition-colors ${
                   isSelected
-                    ? "border-brand bg-brand-soft ring-1 ring-brand"
-                    : "border-slate-200 bg-slate-50/70 hover:bg-slate-100"
+                    ? "bg-brand text-white shadow-hero"
+                    : "bg-canvas text-ink hover:bg-surface-hover"
                 }`}
                 key={batch.id}
                 onClick={() => {
@@ -184,27 +184,37 @@ export function PenyaluranTab({
                 type="button"
               >
                 <div className="flex w-full items-center justify-between gap-2">
-                  <span className="truncate text-sm font-extrabold text-slate-900">
+                  <span className="truncate text-sm font-bold">
                     {batch.commodityName}
                   </span>
                   <span
-                    className={`shrink-0 rounded-full px-2 py-0.5 text-[11px] font-bold ${
-                      batch.quotaMode === "per_kk"
-                        ? "bg-amber-100 text-amber-800"
-                        : "bg-sky-100 text-sky-800"
+                    className={`shrink-0 rounded-full px-2.5 py-0.5 text-[11px] font-bold ${
+                      isSelected
+                        ? "bg-brand-accent text-brand"
+                        : batch.quotaMode === "per_kk"
+                          ? "bg-amber-100 text-amber-900"
+                          : "bg-sky-100 text-sky-900"
                     }`}
                   >
                     {batch.quotaMode === "per_kk" ? "1 KK" : "Per KTP"}
                   </span>
                 </div>
-                <p className="mt-0.5 truncate text-xs font-medium text-slate-600">
+                <p
+                  className={`mt-0.5 truncate text-xs font-medium ${
+                    isSelected ? "text-white/75" : "text-ink-muted"
+                  }`}
+                >
                   {batch.batchName}
                 </p>
-                <div className="mt-2.5 flex w-full items-baseline justify-between text-xs">
-                  <span className="font-bold text-slate-900">
+                <div className="mt-3 flex w-full items-baseline justify-between text-xs">
+                  <span className="font-bold">
                     Sisa {batch.remainingStock}/{batch.initialStock} {batch.unit}
                   </span>
-                  <span className="font-semibold text-brand">
+                  <span
+                    className={`font-semibold ${
+                      isSelected ? "text-brand-accent" : "text-brand"
+                    }`}
+                  >
                     {formatRupiah(batch.price)}
                   </span>
                 </div>
@@ -214,13 +224,13 @@ export function PenyaluranTab({
         </div>
       </section>
 
-      <section className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm sm:p-5">
+      <section className="rounded-3xl border border-line bg-white p-4 shadow-card sm:p-6">
         <div className="mb-3 flex flex-col justify-between gap-2 sm:flex-row sm:items-center">
-          <p className="text-xs font-bold uppercase tracking-wider text-slate-500">
-            2. Cari Warga Penerima
+          <p className="text-sm font-bold text-ink">
+            Cari Warga Penerima
           </p>
           <button
-            className="inline-flex items-center gap-1.5 self-start rounded-lg border border-brand-border bg-brand-soft px-3 py-1.5 text-xs font-bold text-brand hover:bg-brand-border/30 sm:self-auto"
+            className="inline-flex items-center gap-1.5 self-start rounded-full bg-brand-soft px-3.5 py-2 text-xs font-bold text-brand transition-colors hover:bg-brand-soft-hover sm:self-auto"
             onClick={() => onOpenQuickAdd(query)}
             type="button"
           >

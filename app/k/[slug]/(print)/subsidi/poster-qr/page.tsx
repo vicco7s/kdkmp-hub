@@ -6,6 +6,7 @@ import { connection } from "next/server";
 import QRCode from "qrcode";
 import { PosterQrPrintView } from "@/features/subsidy/PosterQrPrintView";
 import { requireKoperasiPageAccess } from "@/lib/auth/guards";
+import { resolveCanonicalAppOrigin } from "@/lib/security/helpers";
 
 export const metadata: Metadata = {
   title: "Cetak Poster QR Portal Desa — KDKMP Hub",
@@ -22,15 +23,12 @@ function PosterSkeleton() {
 
 async function resolveOrigin(): Promise<string> {
   const hdrs = await headers();
-  const host = hdrs.get("x-forwarded-host") || hdrs.get("host");
-  if (host) {
-    const proto = hdrs.get("x-forwarded-proto") || (host.startsWith("localhost") ? "http" : "https");
-    return `${proto}://${host}`;
-  }
-  return (
-    process.env.NEXT_PUBLIC_APP_URL?.trim().replace(/\/+$/, "") ||
-    "http://localhost:3000"
-  );
+  return resolveCanonicalAppOrigin({
+    envAppUrl: process.env.NEXT_PUBLIC_APP_URL,
+    hostHeader: hdrs.get("host"),
+    protoHeader: hdrs.get("x-forwarded-proto"),
+    isProduction: process.env.NODE_ENV === "production",
+  });
 }
 
 async function PosterQrContent({
@@ -53,8 +51,8 @@ async function PosterQrContent({
   const origin = await resolveOrigin();
   const portalUrl = `${origin}/desa/${koperasi.slug}`;
 
-  const qrSvg = await QRCode.toString(portalUrl, {
-    type: "svg",
+  const qrDataUrl = await QRCode.toDataURL(portalUrl, {
+    width: 512,
     margin: 1,
     errorCorrectionLevel: "M",
     color: {
@@ -69,7 +67,7 @@ async function PosterQrContent({
       koperasiName={koperasi.name}
       logoUrl={koperasi.logoUrl}
       portalUrl={portalUrl}
-      qrSvg={qrSvg}
+      qrDataUrl={qrDataUrl}
       slug={koperasi.slug}
     />
   );

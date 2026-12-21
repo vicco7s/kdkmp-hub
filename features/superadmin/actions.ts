@@ -5,11 +5,16 @@ import { revalidatePath } from "next/cache";
 import { db } from "@/db";
 import { adjustAiScanCreditsTx } from "@/db/operations";
 import {
+  appSettings,
   koperasis,
   koperasiInvites,
   koperasiMemberships,
   userProfiles,
 } from "@/db/schema";
+import {
+  SIGNUP_CODE_SETTING_KEY,
+  validateRegistrationCodeSetting,
+} from "@/features/auth/signup-guards";
 import { requireSuperadminAction } from "@/lib/auth/guards";
 import {
   DEFAULT_ENABLED_MODULES,
@@ -1740,6 +1745,142 @@ export async function adjustAiScanCreditsAction(
     return {
       success: false,
       message: "Terjadi kesalahan saat memproses transaksi kredit AI Scan.",
+      data: null,
+    };
+  }
+}
+
+export async function updateSignupRegistrationCodeAction(
+  formData: FormData,
+): Promise<ActionResult<{ code: string; source: "database" | "none" }>> {
+  const guard = await requireSuperadminAction();
+  if (!guard.ok) {
+    return { success: false, message: guard.response.message, data: null };
+  }
+
+  const rawCode = readFormString(formData, "code");
+  const validated = validateRegistrationCodeSetting(rawCode);
+  if (!validated.ok) {
+    return { success: false, message: validated.message, data: null };
+  }
+
+  try {
+    await db
+      .insert(appSettings)
+      .values({
+        key: SIGNUP_CODE_SETTING_KEY,
+        value: validated.value,
+        updatedAt: new Date(),
+      })
+      .onConflictDoUpdate({
+        target: appSettings.key,
+        set: {
+          value: validated.value,
+          updatedAt: new Date(),
+        },
+      });
+
+    revalidatePath("/superadmin/pengguna");
+    revalidatePath("/auth/sign-up");
+
+    const source = validated.value.length > 0 ? "database" : "none";
+    return {
+      success: true,
+      message:
+        validated.value.length > 0
+          ? `Kode pendaftaran aktif diperbarui menjadi ${validated.value}.`
+          : "Kode pendaftaran dinonaktifkan. Pendaftaran mandiri terbuka (tetap dilindungi batas IP & honeypot).",
+      data: { code: validated.value, source },
+    };
+  } catch {
+    return {
+      success: false,
+      message: "Gagal menyimpan kode pendaftaran. Silakan coba lagi.",
+      data: null,
+    };
+  }
+}
+
+export async function rejectPendingUserAction(
+  formData: FormData,
+): Promise<ActionResult<{ userId: string }>> {
+  const guard = await requireSuperadminAction();
+  if (!guard.ok) {
+    return { success: false, message: guard.response.message, data: null };
+  }
+
+  const userId = readFormString(formData, "userId").trim();
+  if (!isValidUuid(userId)) {
+    return {
+      success: false,
+      message: "ID pengguna tidak valid.",
+      data: null,
+    };
+  }
+
+  try {
+    const [target] = await db
+      .select({
+        userId: userProfiles.userId,
+        globalRole: userProfiles.globalRole,
+        fullName: userProfiles.fullName,
+        email: userProfiles.email,
+      })
+      .from(userProfiles)
+      .where(eq(userProfiles.userId, userId))
+      .limit(1);
+
+    if (!target || target.globalRole !== "USER") {
+      return {
+        success: false,
+        message: "Akun pengguna tidak ditemukan atau tidak dapat ditolak.",
+        data: null,
+      };
+    }
+
+    const [existingMembership] = await db
+      .select({ id: koperasiMemberships.id })
+      .from(koperasiMemberships)
+      .where(eq(koperasiMemberships.userId, userId))
+      .limit(1);
+
+    if (existingMembership) {
+      return {
+        success: false,
+        message:
+          "Akun ini sudah terhubung ke KDKMP. Gunakan tombol Blokir pada daftar anggota.",
+        data: null,
+      };
+    }
+
+    await db
+      .update(userProfiles)
+      .set({ isActive: false, updatedAt: new Date() })
+      .where(eq(userProfiles.userId, userId));
+
+    try {
+      const adminClient = getAuthAdmin();
+      await adminClient.banUser({
+        userId,
+        banReason: "Pendaftaran ditolak Superadmin",
+      });
+      await adminClient.revokeUserSessions({ userId });
+    } catch {
+      // Postgres isActive=false remains authoritative even if auth admin API fails.
+    }
+
+    revalidatePath("/superadmin/pengguna");
+    revalidatePath("/superadmin");
+
+    return {
+      success: true,
+      message: `Pendaftaran ${target.fullName.trim() || target.email} ditolak & diblokir.`,
+      data: { userId },
+    };
+  } catch {
+    return {
+      success: false,
+      message: "Gagal menolak pendaftaran pengguna. Coba lagi.",
       data: null,
     };
   }

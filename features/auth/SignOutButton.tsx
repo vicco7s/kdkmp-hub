@@ -16,9 +16,9 @@ const VARIANT_STYLES: Record<
   string
 > = {
   outline:
-    "border border-slate-300 bg-white text-slate-800 hover:bg-slate-50 active:bg-slate-100",
+    "border border-line bg-white text-ink hover:bg-field active:bg-field-hover",
   ghost:
-    "bg-transparent text-slate-700 hover:bg-slate-100 hover:text-slate-900",
+    "bg-transparent text-ink-muted hover:bg-field hover:text-ink",
   danger:
     "border border-red-200 bg-red-50 text-red-700 hover:bg-red-100 active:bg-red-200/70",
   solid:
@@ -53,7 +53,7 @@ export function SignOutButton({
         type="button"
         onClick={handleSignOut}
         disabled={isPending}
-        className={`inline-flex h-12 items-center justify-center gap-2 rounded-xl px-4 text-sm font-semibold transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand disabled:cursor-not-allowed disabled:opacity-60 ${VARIANT_STYLES[variant]} ${className}`}
+        className={`inline-flex h-12 items-center justify-center gap-2 rounded-full px-4 text-sm font-semibold transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand disabled:cursor-not-allowed disabled:opacity-60 ${VARIANT_STYLES[variant]} ${className}`}
       >
         {isPending ? (
           <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />

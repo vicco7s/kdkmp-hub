@@ -159,6 +159,7 @@ export type PublicCommodityQuota = {
 
 export type PublicQuotaFound = {
   fullName: string;
+  nikMasked: string;
   rtRw: string;
   category: BeneficiaryCategory;
   hasKk: boolean;

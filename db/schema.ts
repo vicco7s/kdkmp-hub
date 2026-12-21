@@ -86,6 +86,7 @@ export const userProfiles = pgTable(
     userId: uuid("user_id").primaryKey(),
     email: text("email").notNull().unique(),
     fullName: text("full_name").notNull().default(""),
+    requestedKoperasiName: text("requested_koperasi_name").notNull().default(""),
     globalRole: text("global_role")
       .$type<GlobalRole>()
       .notNull()
@@ -692,3 +693,25 @@ export type JelantahSettingsRow = typeof jelantahSettings.$inferSelect;
 export type JelantahRewardItemRow = typeof jelantahRewardItems.$inferSelect;
 export type JelantahLedgerRow = typeof jelantahLedger.$inferSelect;
 export type JelantahCollectorSaleRow = typeof jelantahCollectorSales.$inferSelect;
+
+export const securityRateLimits = pgTable(
+  "security_rate_limits",
+  {
+    key: text("key").primaryKey(),
+    count: integer("count").notNull().default(1),
+    resetAt: timestamp("reset_at", { withTimezone: true }).notNull(),
+  },
+  (table) => [index("security_rate_limits_reset_at_idx").on(table.resetAt)],
+);
+
+export type SecurityRateLimitRow = typeof securityRateLimits.$inferSelect;
+
+export const appSettings = pgTable("app_settings", {
+  key: text("key").primaryKey(),
+  value: text("value").notNull().default(""),
+  updatedAt: timestamp("updated_at", { withTimezone: true })
+    .notNull()
+    .defaultNow(),
+});
+
+export type AppSettingRow = typeof appSettings.$inferSelect;

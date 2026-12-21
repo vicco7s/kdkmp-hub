@@ -1,31 +1,161 @@
 @import "tailwindcss";
 
-:root {
-  --background: #F8FAFC;
-  --foreground: #0f172a;
+/* === GANTI TEMA APLIKASI DI SINI (1 BARIS DI app/layout.tsx) ===
+   Ubah atribut `data-theme` pada tag <html> di app/layout.tsx:
+   - "merah"  (Aktif)   : Merah Marun Burgundy & Emas Lembut
+   - "forest"           : Hijau Hutan & Lime Lembut
+   - "biru"             : Biru Laut & Mint Langit
 
-  /* === GANTI WARNA UTAMA WEB APP DI SINI === */
-  /* Pilihan Preset:
-     - Merah (Default) : oklch(57.7% 0.245 27.325)
-     - Biru Langit     : oklch(58.8% 0.158 241.966)
-     - Hijau Zamrud    : oklch(59.6% 0.145 163.225)
-     - Ungu Indigo     : oklch(54.1% 0.246 293.009)
-  */
-  --brand: oklch(48.451% 0.19719 28.039);
-  --brand-hover: color-mix(in oklch, var(--brand) 88%, rgb(0, 0, 0));
-  --brand-soft: color-mix(in oklch, var(--brand) 10%, white);
-  --brand-border: color-mix(in oklch, var(--brand) 25%, rgb(253, 253, 253));
-  --brand-foreground: #ffffff;
+   Atau ubah langsung nilai hex di blok preset di bawah ini.
+*/
+
+:root,
+[data-theme="forest"] {
+  /* Kanvas & Permukaan */
+  --background: #F7F7F5;
+  --surface: #FFFFFF;
+  --surface-hover: #EEEEE9;
+  --surface-muted: #F2F2EE;
+  --surface-muted-hover: #E7E7E1;
+
+  /* Tipografi / Teks */
+  --foreground: #111916;
+  --ink-soft: #1F2A25;
+  --ink-secondary: #4B5550;
+  --ink-muted: #5C6661;
+  --ink-subtle: #6B7570;
+  --ink-faint: #7A847E;
+  --ink-placeholder: #86908B;
+
+  /* Garis & Border */
+  --border-subtle: #EAEAE4;
+  --border-soft: #F0F0EB;
+  --border-strong: #E2E2DC;
+  --border-dashed: #DFDFD8;
+
+  /* Warna Utama & Aksen */
+  --brand: #0E2F24;
+  --brand-hover: #0A241B;
+  --brand-soft: #E9F3EE;
+  --brand-soft-hover: #D6EADF;
+  --brand-border: #C5DDD1;
+  --brand-accent: #C7EA9B;
+  --brand-accent-hover: #B8E284;
+  --brand-foreground: #FFFFFF;
+
+  /* Bayangan Dinamis (mengikuti --brand) */
+  --shadow-card-sm: 0 4px 18px color-mix(in srgb, var(--brand) 4%, transparent);
+  --shadow-card: 0 6px 24px color-mix(in srgb, var(--brand) 5%, transparent);
+  --shadow-card-lg: 0 8px 30px color-mix(in srgb, var(--brand) 6%, transparent);
+  --shadow-nav: 0 12px 32px color-mix(in srgb, var(--brand) 12%, transparent);
+  --shadow-popover: 0 18px 48px color-mix(in srgb, var(--brand) 18%, transparent);
+  --shadow-hero: 0 8px 22px color-mix(in srgb, var(--brand) 16%, transparent);
+  --shadow-hero-lg: 0 12px 32px color-mix(in srgb, var(--brand) 18%, transparent);
+  --shadow-cta: 0 6px 18px color-mix(in srgb, var(--brand) 19%, transparent);
+}
+
+[data-theme="merah"] {
+  --background: #FAF7F6;
+  --surface: #FFFFFF;
+  --surface-hover: #F2EBE9;
+  --surface-muted: #F4EFEE;
+  --surface-muted-hover: #E9E1DF;
+
+  --foreground: #1B1213;
+  --ink-soft: #2A1D1E;
+  --ink-secondary: #514344;
+  --ink-muted: #615253;
+  --ink-subtle: #6E5F60;
+  --ink-faint: #7B6C6D;
+  --ink-placeholder: #78696A;
+
+  --border-subtle: #EBE4E2;
+  --border-soft: #F3ECEA;
+  --border-strong: #DFD6D4;
+  --border-dashed: #DAD0CE;
+
+  --brand: #5C141E;
+  --brand-hover: #490F17;
+  --brand-soft: #F9ECEE;
+  --brand-soft-hover: #F2DADD;
+  --brand-border: #E5BDC3;
+  --brand-accent: #F5D9A8;
+  --brand-accent-hover: #EBC98D;
+  --brand-foreground: #FFFFFF;
+}
+
+[data-theme="biru"] {
+  --background: #F6F8FA;
+  --surface: #FFFFFF;
+  --surface-hover: #EBF0F4;
+  --surface-muted: #EEF2F6;
+  --surface-muted-hover: #E1E8EF;
+
+  --foreground: #0F1A24;
+  --ink-soft: #1B2936;
+  --ink-secondary: #465461;
+  --ink-muted: #566573;
+  --ink-subtle: #667584;
+  --ink-faint: #758492;
+  --ink-placeholder: #83919F;
+
+  --border-subtle: #E2E8EE;
+  --border-soft: #ECF0F4;
+  --border-strong: #D5DEE6;
+  --border-dashed: #CFD9E2;
+
+  --brand: #0C2D48;
+  --brand-hover: #082035;
+  --brand-soft: #E8F1F8;
+  --brand-soft-hover: #D4E4F2;
+  --brand-border: #BDD5E8;
+  --brand-accent: #9DE5EE;
+  --brand-accent-hover: #7EDAE6;
+  --brand-foreground: #FFFFFF;
 }
 
 @theme inline {
   --color-background: var(--background);
   --color-foreground: var(--foreground);
+  --color-canvas: var(--background);
+  --color-surface: var(--surface);
+  --color-surface-hover: var(--surface-hover);
+  --color-field: var(--surface-muted);
+  --color-field-hover: var(--surface-muted-hover);
+  --color-surface-muted: var(--surface-muted);
+
+  --color-ink: var(--foreground);
+  --color-ink-soft: var(--ink-soft);
+  --color-ink-secondary: var(--ink-secondary);
+  --color-ink-muted: var(--ink-muted);
+  --color-ink-subtle: var(--ink-subtle);
+  --color-ink-faint: var(--ink-faint);
+  --color-ink-placeholder: var(--ink-placeholder);
+
+  --color-line: var(--border-subtle);
+  --color-line-soft: var(--border-soft);
+  --color-line-strong: var(--border-strong);
+  --color-line-dashed: var(--border-dashed);
+  --color-border-subtle: var(--border-subtle);
+
   --color-brand: var(--brand);
   --color-brand-hover: var(--brand-hover);
   --color-brand-soft: var(--brand-soft);
+  --color-brand-soft-hover: var(--brand-soft-hover);
   --color-brand-border: var(--brand-border);
+  --color-brand-accent: var(--brand-accent);
+  --color-brand-accent-hover: var(--brand-accent-hover);
   --color-brand-foreground: var(--brand-foreground);
+
+  --shadow-card-sm: var(--shadow-card-sm);
+  --shadow-card: var(--shadow-card);
+  --shadow-card-lg: var(--shadow-card-lg);
+  --shadow-nav: var(--shadow-nav);
+  --shadow-popover: var(--shadow-popover);
+  --shadow-hero: var(--shadow-hero);
+  --shadow-hero-lg: var(--shadow-hero-lg);
+  --shadow-cta: var(--shadow-cta);
+
   --font-sans: var(--font-geist-sans);
   --font-mono: var(--font-geist-mono);
 }
@@ -35,4 +165,9 @@ body {
   color: var(--foreground);
   font-family: var(--font-geist-sans), system-ui, -apple-system, sans-serif;
   -webkit-tap-highlight-color: transparent;
+}
+
+::selection {
+  background: var(--brand-accent);
+  color: var(--brand);
 }

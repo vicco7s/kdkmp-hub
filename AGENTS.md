@@ -60,8 +60,9 @@ These rules complement the Next.js blocks above and are mandatory across all tas
 - **Strictly forbidden:** storing KTP/KK images in the database, Object Storage, filesystem, or server logs.
 
 ### 7. UI & Visual Conventions
-- Base canvas background: `#F8FAFC` with high-contrast text (`text-slate-900`).
-- Brand palette tokens defined in `app/globals.css`: `--brand: oklch(48.451% 0.19719 28.039)`, `--brand-hover`, `--brand-soft`, `--brand-border`, `--brand-foreground`.
-- Primary CTA buttons use height `h-12`.
-- 3-tier responsive navigation inside workspaces: Desktop (`lg+`) left sidebar `w-64`, Tablet (`sm`–`lg`) floating pill bottom bar (6 slots), Mobile (`< sm`) floating pill bottom bar (5 slots + `Lainnya` overflow menu).
+- Use centralized semantic theme tokens defined in `app/globals.css` (`bg-canvas`, `bg-surface`, `bg-field`, `hover:bg-field-hover`, `text-ink`, `text-ink-muted`, `border-line`, `bg-brand`, `bg-brand-soft`, `bg-brand-accent`, `shadow-card`, `shadow-cta`, etc.) instead of hardcoded hex codes or brand-tinted `rgba(...)` shadows inside components.
+- Built-in theme presets in `app/globals.css` (`merah` active, `forest` default CSS root, `biru`) are switched via a single `data-theme` attribute on `<html>` in `app/layout.tsx` (keep `app/manifest.ts` colors synced when switching).
+- Active preset (`merah`): canvas `#FAF7F6`, surface `#FFFFFF` (`rounded-3xl`, hairline `border-line` `#EBE4E2`), soft-filled inputs `#F4EFEE`, text `#1B1213`, `--brand: #5C141E` (maroon burgundy), `--brand-accent: #F5D9A8` (soft warm gold).
+- Primary CTA buttons use height `h-12` (`rounded-full`).
+- 3-tier responsive navigation inside workspaces: Desktop (`lg+`) left sidebar `w-64`, Tablet (`sm`–`lg`) floating pill bottom bar (6 slots), Mobile (`< sm`) floating pill bottom bar (5 slots + `Lainnya` overflow menu). Active bottom nav icon uses the solid brand pill (`bg-brand text-white`).
 - Keep KDKMP branding dynamic (`koperasi.name`, `logo_url` fallback to `/assets/logo/kdkmp.png`) and UI copy in Indonesian.

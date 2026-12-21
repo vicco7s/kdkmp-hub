@@ -72,15 +72,15 @@ export function ChangePasswordCard({
 
   return (
     <section
-      className={`rounded-2xl border border-slate-200 bg-white p-5 shadow-sm sm:p-6 ${className}`}
+      className={`rounded-3xl border border-line bg-white p-5 shadow-card sm:p-6 ${className}`}
     >
       <div className="flex items-start gap-3">
-        <div className="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-brand-soft text-brand">
+        <div className="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-2xl bg-brand text-brand-accent">
           <KeyRound className="h-5 w-5" aria-hidden="true" />
         </div>
         <div>
-          <h2 className="text-base font-semibold text-slate-900">{title}</h2>
-          <p className="mt-1 text-sm leading-relaxed text-slate-600">
+          <h2 className="text-base font-bold text-ink">{title}</h2>
+          <p className="mt-1 text-sm leading-relaxed text-ink-muted">
             {description}
           </p>
         </div>
@@ -128,7 +128,7 @@ export function ChangePasswordCard({
               autoComplete="current-password"
               placeholder="Masukkan password saat ini"
               disabled={isPending}
-              className="min-h-12 w-full rounded-xl border border-slate-300 bg-white pl-3.5 pr-12 text-sm text-slate-900 placeholder:text-slate-400 transition-colors focus:border-brand focus:outline-none focus:ring-2 focus:ring-brand/20 disabled:bg-slate-50"
+              className="min-h-12 w-full rounded-2xl border border-transparent bg-field pl-4 pr-12 text-sm text-ink placeholder:text-ink-placeholder transition-colors focus:border-brand focus:bg-white focus:outline-none focus:ring-2 focus:ring-brand/15 disabled:opacity-60"
             />
             <button
               type="button"
@@ -168,7 +168,7 @@ export function ChangePasswordCard({
                 autoComplete="new-password"
                 placeholder="Minimal 8 karakter"
                 disabled={isPending}
-                className="min-h-12 w-full rounded-xl border border-slate-300 bg-white pl-3.5 pr-12 text-sm text-slate-900 placeholder:text-slate-400 transition-colors focus:border-brand focus:outline-none focus:ring-2 focus:ring-brand/20 disabled:bg-slate-50"
+                className="min-h-12 w-full rounded-2xl border border-transparent bg-field pl-4 pr-12 text-sm text-ink placeholder:text-ink-placeholder transition-colors focus:border-brand focus:bg-white focus:outline-none focus:ring-2 focus:ring-brand/15 disabled:opacity-60"
               />
               <button
                 type="button"
@@ -207,7 +207,7 @@ export function ChangePasswordCard({
                 autoComplete="new-password"
                 placeholder="Ulangi password baru"
                 disabled={isPending}
-                className="min-h-12 w-full rounded-xl border border-slate-300 bg-white pl-3.5 pr-12 text-sm text-slate-900 placeholder:text-slate-400 transition-colors focus:border-brand focus:outline-none focus:ring-2 focus:ring-brand/20 disabled:bg-slate-50"
+                className="min-h-12 w-full rounded-2xl border border-transparent bg-field pl-4 pr-12 text-sm text-ink placeholder:text-ink-placeholder transition-colors focus:border-brand focus:bg-white focus:outline-none focus:ring-2 focus:ring-brand/15 disabled:opacity-60"
               />
               <button
                 type="button"
@@ -232,7 +232,7 @@ export function ChangePasswordCard({
         <button
           type="submit"
           disabled={isPending}
-          className="inline-flex h-12 w-full items-center justify-center gap-2 rounded-xl bg-brand px-5 text-sm font-semibold text-brand-foreground transition-colors hover:bg-brand-hover focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand disabled:cursor-not-allowed disabled:opacity-60 sm:w-auto"
+          className="inline-flex h-12 w-full items-center justify-center gap-2 rounded-full bg-brand px-5 text-sm font-semibold text-brand-foreground transition-colors hover:bg-brand-hover focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand disabled:cursor-not-allowed disabled:opacity-60 sm:w-auto"
         >
           {isPending ? (
             <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />

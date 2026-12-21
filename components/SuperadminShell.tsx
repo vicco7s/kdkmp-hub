@@ -85,26 +85,24 @@ export function SuperadminShell({
   }, [isPasswordModalOpen]);
 
   return (
-    <div className="flex min-h-screen w-full flex-col bg-[#F8FAFC] text-slate-900 lg:flex-row">
+    <div className="flex min-h-screen w-full flex-col bg-canvas text-ink lg:flex-row">
       {/* Mobile & Tablet Sticky Header */}
-      <header className="sticky top-0 z-30 border-b border-slate-200/80 bg-white/95 px-3 py-2.5 backdrop-blur-md sm:px-5 sm:py-3 lg:hidden">
-        <div className="flex items-center justify-between gap-2">
-          <div className="flex min-w-0 flex-1 items-center gap-2.5">
-            <span className="grid size-10 shrink-0 place-items-center overflow-hidden rounded-xl border border-slate-200 bg-white shadow-2xs">
-              {/* eslint-disable-next-line @next/next/no-img-element */}
-              <img
-                src={KDKMP_LOGO_PATH}
-                alt="Logo KDKMP Hub"
-                width={28}
-                height={28}
-                className="size-7 object-contain"
-              />
-            </span>
+      <header className="sticky top-0 z-30 border-b border-line bg-canvas/90 px-4 py-3 backdrop-blur-md sm:px-6 lg:hidden">
+        <div className="flex items-center justify-between gap-2.5">
+          <div className="flex min-w-0 flex-1 items-center gap-3">
+            {/* eslint-disable-next-line @next/next/no-img-element */}
+            <img
+              src={KDKMP_LOGO_PATH}
+              alt="Logo KDKMP Hub"
+              width={40}
+              height={40}
+              className="size-10 shrink-0 object-contain"
+            />
             <div className="min-w-0">
-              <p className="truncate text-xs font-extrabold tracking-tight text-slate-900 sm:text-sm">
+              <p className="truncate text-sm font-bold tracking-tight text-ink">
                 KDKMP Hub
               </p>
-              <p className="truncate text-[11px] font-medium text-slate-500">
+              <p className="truncate text-[11px] font-medium text-ink-muted">
                 {displayName} · Superadmin
               </p>
             </div>
@@ -115,14 +113,14 @@ export function SuperadminShell({
               type="button"
               onClick={() => setIsPasswordModalOpen(true)}
               aria-label="Ganti Password"
-              className="inline-flex h-12 items-center justify-center gap-1.5 rounded-xl border border-slate-300 bg-white px-3 text-xs font-semibold text-slate-800 transition-colors hover:bg-slate-50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand sm:px-3.5 sm:text-sm"
+              className="inline-flex h-11 items-center justify-center gap-1.5 rounded-full border border-line bg-white px-3.5 text-xs font-semibold text-ink transition-colors hover:bg-field focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand sm:px-4 sm:text-sm"
             >
               <KeyRound aria-hidden="true" className="h-4 w-4 text-brand" />
               <span className="hidden sm:inline">Ganti Password</span>
             </button>
             <SignOutButton
               variant="outline"
-              className="px-3 text-xs sm:px-4 sm:text-sm"
+              className="h-11 rounded-full border-line bg-white px-3.5 text-xs hover:bg-field sm:px-4 sm:text-sm"
             />
           </div>
         </div>
@@ -131,26 +129,24 @@ export function SuperadminShell({
       {/* Desktop Sidebar (w-64) */}
       <aside
         aria-label="Sidebar Superadmin"
-        className="hidden lg:sticky lg:top-0 lg:flex lg:h-screen lg:w-64 lg:shrink-0 lg:flex-col lg:justify-between lg:border-r lg:border-slate-200/80 lg:bg-white lg:p-5"
+        className="hidden lg:sticky lg:top-0 lg:flex lg:h-screen lg:w-64 lg:shrink-0 lg:flex-col lg:justify-between lg:border-r lg:border-line lg:bg-white lg:p-5"
       >
         <div className="min-h-0 flex-1 space-y-6 overflow-y-auto pr-0.5">
           {/* Brand Header */}
-          <div className="flex items-center gap-3 border-b border-slate-100 pb-4">
-            <span className="grid size-10 shrink-0 place-items-center overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-2xs">
-              {/* eslint-disable-next-line @next/next/no-img-element */}
-              <img
-                src={KDKMP_LOGO_PATH}
-                alt="Logo KDKMP Hub"
-                width={32}
-                height={32}
-                className="size-8 object-contain"
-              />
-            </span>
+          <div className="flex items-center gap-3 border-b border-line-soft pb-4">
+            {/* eslint-disable-next-line @next/next/no-img-element */}
+            <img
+              src={KDKMP_LOGO_PATH}
+              alt="Logo KDKMP Hub"
+              width={44}
+              height={44}
+              className="size-11 shrink-0 object-contain"
+            />
             <div className="min-w-0">
-              <p className="truncate text-sm font-extrabold tracking-tight text-slate-900">
+              <p className="truncate text-sm font-bold tracking-tight text-ink">
                 KDKMP Hub
               </p>
-              <p className="truncate text-[11px] font-medium text-slate-500">
+              <p className="truncate text-[11px] font-medium text-ink-subtle">
                 Panel Superadmin
               </p>
             </div>
@@ -165,25 +161,25 @@ export function SuperadminShell({
         </div>
 
         {/* Superadmin Profile, Change Password & Sign Out Footer */}
-        <div className="mt-4 border-t border-slate-100 pt-4">
-          <div className="rounded-2xl border border-slate-200/70 bg-slate-50/80 p-3.5">
+        <div className="mt-4 border-t border-line-soft pt-4">
+          <div className="rounded-2xl bg-canvas p-3.5">
             <div className="flex items-center justify-between gap-1.5">
-              <span className="text-[10px] font-bold uppercase tracking-wider text-slate-500">
+              <span className="text-[10px] font-semibold uppercase tracking-wider text-ink-subtle">
                 Akun Aktif
               </span>
-              <span className="rounded-full bg-brand-soft px-2 py-0.5 text-[10px] font-extrabold text-brand">
+              <span className="rounded-full bg-brand-soft px-2.5 py-0.5 text-[10px] font-bold text-brand">
                 Superadmin
               </span>
             </div>
             <p
-              className="mt-1.5 truncate text-xs font-bold text-slate-900"
+              className="mt-1.5 truncate text-xs font-bold text-ink"
               title={displayName}
             >
               {displayName}
             </p>
             {user.fullName.trim() ? (
               <p
-                className="truncate text-[11px] text-slate-500"
+                className="truncate text-[11px] text-ink-subtle"
                 title={user.email}
               >
                 {user.email}
@@ -193,12 +189,15 @@ export function SuperadminShell({
               <button
                 type="button"
                 onClick={() => setIsPasswordModalOpen(true)}
-                className="inline-flex h-12 w-full items-center justify-center gap-2 rounded-xl border border-slate-300 bg-white px-4 text-sm font-semibold text-slate-800 transition-colors hover:bg-slate-50 active:bg-slate-100 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand"
+                className="inline-flex h-11 w-full items-center justify-center gap-2 rounded-full border border-line-strong bg-white px-4 text-xs font-semibold text-ink transition-colors hover:bg-field focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand"
               >
                 <KeyRound aria-hidden="true" className="h-4 w-4 text-brand" />
                 <span>Ganti Password</span>
               </button>
-              <SignOutButton variant="outline" className="w-full" />
+              <SignOutButton
+                variant="outline"
+                className="h-11 w-full rounded-full border-line-strong bg-white text-xs hover:bg-field"
+              />
             </div>
           </div>
         </div>
@@ -228,7 +227,7 @@ export function SuperadminShell({
             role="dialog"
             aria-modal="true"
             aria-labelledby="superadmin-password-modal-title"
-            className="relative z-10 max-h-[90vh] w-full max-w-lg overflow-y-auto rounded-2xl border border-slate-200 bg-white shadow-2xl"
+            className="relative z-10 max-h-[90vh] w-full max-w-lg overflow-y-auto rounded-3xl border border-line bg-white shadow-2xl"
           >
             <div className="flex items-center justify-between border-b border-slate-100 px-5 py-3.5 sm:px-6">
               <span
