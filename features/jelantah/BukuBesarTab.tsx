@@ -5,6 +5,7 @@ import {
   Ban,
   Coins,
   Droplets,
+  FileSpreadsheet,
   LoaderCircle,
   Truck,
   Wallet,
@@ -114,9 +115,19 @@ export function BukuBesarTab({
       ) : null}
 
       <section className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
-        <h2 className="text-base font-extrabold text-slate-900">
-          Buku Besar Mutasi Poin
-        </h2>
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <h2 className="text-base font-extrabold text-slate-900">
+            Buku Besar Mutasi Poin
+          </h2>
+          <a
+            className="inline-flex h-10 items-center justify-center gap-1.5 rounded-xl bg-emerald-700 px-3.5 text-xs font-bold text-white transition-colors hover:bg-emerald-800"
+            download
+            href={`/api/k/${slug}/export/jelantah`}
+          >
+            <FileSpreadsheet aria-hidden="true" className="h-4 w-4" />
+            <span>Unduh Excel (.xlsx)</span>
+          </a>
+        </div>
         {entries.length === 0 ? (
           <div className="mt-3 rounded-xl border border-dashed border-slate-300 bg-slate-50 p-6 text-center text-sm text-slate-600">
             Belum ada mutasi setoran atau penukaran poin.

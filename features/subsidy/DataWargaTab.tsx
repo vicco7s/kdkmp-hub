@@ -4,6 +4,7 @@ import { useCallback, useEffect, useState } from "react";
 import {
   AlertTriangle,
   Edit3,
+  FileSpreadsheet,
   LoaderCircle,
   Search,
   UserPlus,
@@ -85,6 +86,17 @@ export function DataWargaTab({
           </p>
         </div>
         <div className="flex flex-wrap gap-2">
+          <a
+            className="inline-flex h-11 items-center gap-1.5 rounded-xl bg-emerald-700 px-3.5 text-xs font-bold text-white transition-colors hover:bg-emerald-800"
+            download
+            href={`/api/k/${slug}/export/warga?${new URLSearchParams({
+              filter,
+              ...(query.trim() ? { query: query.trim() } : {}),
+            }).toString()}`}
+          >
+            <FileSpreadsheet aria-hidden="true" className="h-4 w-4" />
+            <span>Excel</span>
+          </a>
           <button
             className="inline-flex h-11 items-center gap-1.5 rounded-xl border border-brand-border bg-brand-soft px-4 text-xs font-bold text-brand hover:bg-brand-border/30"
             onClick={onAddFamily}

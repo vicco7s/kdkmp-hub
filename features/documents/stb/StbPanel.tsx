@@ -16,6 +16,7 @@ import {
   ChevronDown,
   ChevronRight,
   Edit3,
+  FileSpreadsheet,
   FileText,
   History,
   LoaderCircle,
@@ -464,14 +465,24 @@ export default function StbPanel({
             </div>
           </div>
 
-          <button
-            type="button"
-            onClick={handleOpenCreateModal}
-            className="inline-flex h-12 items-center gap-2 rounded-xl bg-brand px-4 text-sm font-extrabold text-white shadow-xs transition hover:bg-brand-hover sm:px-5"
-          >
-            <Plus aria-hidden="true" size={17} />
-            <span>Tambah STB</span>
-          </button>
+          <div className="flex flex-wrap items-center gap-2">
+            <a
+              href={`/api/k/${koperasiSlug}/export/stb?includeVoided=${includeVoid ? "true" : "false"}`}
+              download
+              className="inline-flex h-12 items-center gap-2 rounded-xl border border-emerald-200 bg-emerald-50 px-3.5 text-xs font-extrabold text-emerald-800 transition hover:bg-emerald-100 sm:px-4 sm:text-sm"
+            >
+              <FileSpreadsheet aria-hidden="true" size={16} />
+              <span>Excel</span>
+            </a>
+            <button
+              type="button"
+              onClick={handleOpenCreateModal}
+              className="inline-flex h-12 items-center gap-2 rounded-xl bg-brand px-4 text-sm font-extrabold text-white shadow-xs transition hover:bg-brand-hover sm:px-5"
+            >
+              <Plus aria-hidden="true" size={17} />
+              <span>Tambah STB</span>
+            </button>
+          </div>
         </div>
 
         {notice ? (

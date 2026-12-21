@@ -4,6 +4,7 @@ import { useState } from "react";
 import {
   Ban,
   Download,
+  FileSpreadsheet,
   LoaderCircle,
   Search,
   Users,
@@ -210,15 +211,32 @@ export function RiwayatLpjTab({
               Menampilkan {displayedRows.length} transaksi.
             </p>
           </div>
-          <button
-            className="inline-flex h-11 items-center justify-center gap-1.5 rounded-xl border border-brand-border bg-brand-soft px-4 text-xs font-bold text-brand hover:bg-brand-border/30 disabled:opacity-50"
-            disabled={displayedRows.length === 0}
-            onClick={handleExportCsv}
-            type="button"
-          >
-            <Download aria-hidden="true" className="h-4 w-4" />
-            <span>Unduh CSV LPJ</span>
-          </button>
+          <div className="flex flex-wrap gap-2">
+            <a
+              className="inline-flex h-11 items-center justify-center gap-1.5 rounded-xl bg-emerald-700 px-4 text-xs font-bold text-white transition-colors hover:bg-emerald-800"
+              download
+              href={`/api/k/${slug}/export/subsidi-lpj?${new URLSearchParams({
+                ...(startDate ? { startDate } : {}),
+                ...(endDate ? { endDate } : {}),
+                ...(batchFilter && batchFilter !== "ALL"
+                  ? { batchId: batchFilter }
+                  : {}),
+                ...(includeVoided ? { includeVoided: "true" } : {}),
+              }).toString()}`}
+            >
+              <FileSpreadsheet aria-hidden="true" className="h-4 w-4" />
+              <span>Unduh Excel (.xlsx)</span>
+            </a>
+            <button
+              className="inline-flex h-11 items-center justify-center gap-1.5 rounded-xl border border-brand-border bg-brand-soft px-4 text-xs font-bold text-brand hover:bg-brand-border/30 disabled:opacity-50"
+              disabled={displayedRows.length === 0}
+              onClick={handleExportCsv}
+              type="button"
+            >
+              <Download aria-hidden="true" className="h-4 w-4" />
+              <span>Unduh CSV</span>
+            </button>
+          </div>
         </div>
 
         <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2 lg:grid-cols-[1fr_1fr_1.4fr_auto]">
