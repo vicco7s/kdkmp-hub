@@ -323,6 +323,7 @@ export type StbDocumentRow = typeof stbDocuments.$inferSelect;
 export type BatchStatus = "OPEN" | "CLOSED";
 export type QuotaMode = "per_kk" | "per_ktp";
 export type BeneficiaryCategory = "RUMAH_TANGGA" | "UMKM";
+export type MapSyncStatus = "NOT_REQUIRED" | "PENDING" | "SYNCED";
 
 export const commodities = pgTable(
   "commodities",
@@ -339,6 +340,12 @@ export const commodities = pgTable(
     defaultPrice: integer("default_price").notNull().default(0),
     rtMaxQuota: integer("rt_max_quota").notNull().default(1),
     umkmMaxQuota: integer("umkm_max_quota").notNull().default(3),
+    rtMonthlyQuota: integer("rt_monthly_quota"),
+    umkmMonthlyQuota: integer("umkm_monthly_quota"),
+    requireOfficialKk: boolean("require_official_kk").notNull().default(false),
+    enableMapCompanion: boolean("enable_map_companion")
+      .notNull()
+      .default(false),
     isActive: boolean("is_active").notNull().default(true),
     createdAt: timestamp("created_at", { withTimezone: true })
       .notNull()
@@ -355,6 +362,14 @@ export const commodities = pgTable(
     check("commodities_default_price_check", sql`${table.defaultPrice} >= 0`),
     check("commodities_rt_max_quota_check", sql`${table.rtMaxQuota} > 0`),
     check("commodities_umkm_max_quota_check", sql`${table.umkmMaxQuota} > 0`),
+    check(
+      "commodities_rt_monthly_quota_check",
+      sql`${table.rtMonthlyQuota} IS NULL OR ${table.rtMonthlyQuota} > 0`,
+    ),
+    check(
+      "commodities_umkm_monthly_quota_check",
+      sql`${table.umkmMonthlyQuota} IS NULL OR ${table.umkmMonthlyQuota} > 0`,
+    ),
     uniqueIndex("commodities_koperasi_code_uidx").on(
       table.koperasiId,
       table.code,
@@ -441,6 +456,9 @@ export const beneficiaries = pgTable(
     noKk: text("no_kk").notNull(),
     fullName: text("full_name").notNull(),
     rtRw: text("rt_rw").notNull(),
+    address: text("address").notNull().default(""),
+    nib: text("nib").notNull().default(""),
+    isRegisteredMap: boolean("is_registered_map").notNull().default(false),
     category: text("category")
       .$type<BeneficiaryCategory>()
       .notNull()
@@ -498,6 +516,12 @@ export const subsidyTransactions = pgTable(
       { onDelete: "set null" },
     ),
     operatorEmail: text("operator_email"),
+    mapSyncStatus: text("map_sync_status")
+      .$type<MapSyncStatus>()
+      .notNull()
+      .default("NOT_REQUIRED"),
+    mapSyncedAt: timestamp("map_synced_at", { withTimezone: true }),
+    mapSyncedByEmail: text("map_synced_by_email"),
     voidedAt: timestamp("voided_at", { withTimezone: true }),
     voidedByEmail: text("voided_by_email"),
     voidReason: text("void_reason"),
@@ -515,6 +539,10 @@ export const subsidyTransactions = pgTable(
       "subsidy_transactions_total_price_check",
       sql`${table.totalPrice} >= 0`,
     ),
+    check(
+      "subsidy_transactions_map_sync_status_check",
+      sql`${table.mapSyncStatus} IN ('NOT_REQUIRED', 'PENDING', 'SYNCED')`,
+    ),
     index("subsidy_transactions_koperasi_active_created_idx")
       .on(table.koperasiId, table.createdAt.desc())
       .where(sql`${table.voidedAt} IS NULL`),
@@ -524,6 +552,11 @@ export const subsidyTransactions = pgTable(
     index("subsidy_transactions_koperasi_ben_idx")
       .on(table.koperasiId, table.beneficiaryId)
       .where(sql`${table.voidedAt} IS NULL`),
+    index("subsidy_transactions_koperasi_map_pending_idx")
+      .on(table.koperasiId, table.createdAt.desc())
+      .where(
+        sql`${table.mapSyncStatus} = 'PENDING' AND ${table.voidedAt} IS NULL`,
+      ),
   ],
 );
 

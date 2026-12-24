@@ -1,11 +1,18 @@
 import type {
   BatchStatus,
   BeneficiaryCategory,
+  MapSyncStatus,
   QuotaMode,
 } from "../../db/schema.ts";
 import type { KoperasiTimezone } from "../../lib/auth/modules.ts";
 
-export type { BatchStatus, BeneficiaryCategory, KoperasiTimezone, QuotaMode };
+export type {
+  BatchStatus,
+  BeneficiaryCategory,
+  KoperasiTimezone,
+  MapSyncStatus,
+  QuotaMode,
+};
 
 export type BeneficiaryFilterMode = "all" | "ktp_only" | "umkm" | "inactive";
 
@@ -17,6 +24,10 @@ export type CommodityItem = {
   defaultPrice: number;
   rtMaxQuota: number;
   umkmMaxQuota: number;
+  rtMonthlyQuota: number | null;
+  umkmMonthlyQuota: number | null;
+  requireOfficialKk: boolean;
+  enableMapCompanion: boolean;
   isActive: boolean;
   hasOpenBatch: boolean;
 };
@@ -35,6 +46,10 @@ export type ActiveBatchItem = {
   quotaMode: QuotaMode;
   rtMaxQuota: number;
   umkmMaxQuota: number;
+  rtMonthlyQuota: number | null;
+  umkmMonthlyQuota: number | null;
+  requireOfficialKk: boolean;
+  enableMapCompanion: boolean;
   openedByEmail: string | null;
   createdAt: string;
 };
@@ -55,12 +70,22 @@ export type AdminBeneficiarySearchItem = {
   nikLastFour: string;
   fullName: string;
   rtRw: string;
+  address: string;
+  nib: string;
+  isRegisteredMap: boolean;
   category: BeneficiaryCategory;
   hasValidKk: boolean;
   quotaMode: QuotaMode;
   maxQuota: number;
   usedQuota: number;
   remainingQuota: number;
+  maxMonthlyQuota: number | null;
+  usedInMonth: number;
+  remainingMonth: number | null;
+  limitedBy: "batch" | "month" | "none";
+  enableMapCompanion: boolean;
+  requireOfficialKk: boolean;
+  requiresOfficialKkBlocked: boolean;
   unit: string;
   batchPrice: number;
   quotaLockMessage: string | null;
@@ -73,6 +98,9 @@ export type ManagedBeneficiaryItem = {
   hasValidKk: boolean;
   fullName: string;
   rtRw: string;
+  address: string;
+  nib: string;
+  isRegisteredMap: boolean;
   category: BeneficiaryCategory;
   weeklyQuota: number;
   isActive: boolean;
@@ -96,6 +124,9 @@ export type SubsidyTransactionItem = {
   unitPrice: number;
   totalPrice: number;
   operatorEmail: string | null;
+  mapSyncStatus: MapSyncStatus;
+  mapSyncedAt: string | null;
+  mapSyncedByEmail: string | null;
   voidedAt: string | null;
   voidedByEmail: string | null;
   voidReason: string | null;
@@ -124,6 +155,17 @@ export type TransactionsReportData = {
   totalRevenue: number;
 };
 
+export type PendingMapTransactionItem = {
+  id: string;
+  beneficiaryId: string;
+  fullName: string;
+  nik: string;
+  commodityName: string;
+  unit: string;
+  quantity: number;
+  createdAt: string;
+};
+
 export type SubsidyWorkspaceInitialData = {
   commodities: CommodityItem[];
   activeBatches: ActiveBatchItem[];
@@ -131,6 +173,7 @@ export type SubsidyWorkspaceInitialData = {
   stats: SubsidyDashboardStats;
   trend7Days: SubsidyTrendDay[];
   recentTransactions: SubsidyTransactionItem[];
+  pendingMapTransactions: PendingMapTransactionItem[];
 };
 
 export type PublicBatchCard = {
@@ -154,6 +197,10 @@ export type PublicCommodityQuota = {
   maxQuota: number;
   used: number;
   remaining: number;
+  maxMonthlyQuota: number | null;
+  usedInMonth: number;
+  remainingMonth: number | null;
+  requiresOfficialKkBlocked: boolean;
   remainingStock: number;
 };
 

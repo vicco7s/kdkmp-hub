@@ -1,0 +1,2547 @@
+{
+  "id": "b12b9cc4-18ff-4edf-8356-043c7d2efa05",
+  "prevId": "4cf9279f-2ab1-493b-8d89-9b770801a693",
+  "version": "7",
+  "dialect": "postgresql",
+  "tables": {
+    "public.ai_credit_ledger": {
+      "name": "ai_credit_ledger",
+      "schema": "",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "uuid",
+          "primaryKey": true,
+          "notNull": true,
+          "default": "uuidv7()"
+        },
+        "koperasi_id": {
+          "name": "koperasi_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "delta": {
+          "name": "delta",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "balance_after": {
+          "name": "balance_after",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "entry_type": {
+          "name": "entry_type",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "note": {
+          "name": "note",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "actor_user_id": {
+          "name": "actor_user_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "actor_email": {
+          "name": "actor_email",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        }
+      },
+      "indexes": {
+        "ai_credit_ledger_koperasi_created_idx": {
+          "name": "ai_credit_ledger_koperasi_created_idx",
+          "columns": [
+            {
+              "expression": "koperasi_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "created_at",
+              "isExpression": false,
+              "asc": false,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        }
+      },
+      "foreignKeys": {
+        "ai_credit_ledger_koperasi_id_koperasis_id_fk": {
+          "name": "ai_credit_ledger_koperasi_id_koperasis_id_fk",
+          "tableFrom": "ai_credit_ledger",
+          "tableTo": "koperasis",
+          "columnsFrom": [
+            "koperasi_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "restrict",
+          "onUpdate": "no action"
+        },
+        "ai_credit_ledger_actor_user_id_user_profiles_user_id_fk": {
+          "name": "ai_credit_ledger_actor_user_id_user_profiles_user_id_fk",
+          "tableFrom": "ai_credit_ledger",
+          "tableTo": "user_profiles",
+          "columnsFrom": [
+            "actor_user_id"
+          ],
+          "columnsTo": [
+            "user_id"
+          ],
+          "onDelete": "set null",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {
+        "ai_credit_ledger_delta_check": {
+          "name": "ai_credit_ledger_delta_check",
+          "value": "\"ai_credit_ledger\".\"delta\" <> 0"
+        },
+        "ai_credit_ledger_balance_after_check": {
+          "name": "ai_credit_ledger_balance_after_check",
+          "value": "\"ai_credit_ledger\".\"balance_after\" >= 0"
+        },
+        "ai_credit_ledger_entry_type_check": {
+          "name": "ai_credit_ledger_entry_type_check",
+          "value": "\"ai_credit_ledger\".\"entry_type\" IN ('TOPUP', 'ADJUSTMENT', 'SCAN_USAGE', 'REFUND')"
+        }
+      },
+      "isRLSEnabled": false
+    },
+    "public.app_settings": {
+      "name": "app_settings",
+      "schema": "",
+      "columns": {
+        "key": {
+          "name": "key",
+          "type": "text",
+          "primaryKey": true,
+          "notNull": true
+        },
+        "value": {
+          "name": "value",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "''"
+        },
+        "updated_at": {
+          "name": "updated_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        }
+      },
+      "indexes": {},
+      "foreignKeys": {},
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {},
+      "isRLSEnabled": false
+    },
+    "public.beneficiaries": {
+      "name": "beneficiaries",
+      "schema": "",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "uuid",
+          "primaryKey": true,
+          "notNull": true,
+          "default": "uuidv7()"
+        },
+        "koperasi_id": {
+          "name": "koperasi_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "nik": {
+          "name": "nik",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "no_kk": {
+          "name": "no_kk",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "full_name": {
+          "name": "full_name",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "rt_rw": {
+          "name": "rt_rw",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "address": {
+          "name": "address",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "''"
+        },
+        "nib": {
+          "name": "nib",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "''"
+        },
+        "is_registered_map": {
+          "name": "is_registered_map",
+          "type": "boolean",
+          "primaryKey": false,
+          "notNull": true,
+          "default": false
+        },
+        "category": {
+          "name": "category",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "'RUMAH_TANGGA'"
+        },
+        "weekly_quota": {
+          "name": "weekly_quota",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "default": 1
+        },
+        "is_active": {
+          "name": "is_active",
+          "type": "boolean",
+          "primaryKey": false,
+          "notNull": true,
+          "default": true
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        },
+        "updated_at": {
+          "name": "updated_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        }
+      },
+      "indexes": {
+        "beneficiaries_koperasi_nik_uidx": {
+          "name": "beneficiaries_koperasi_nik_uidx",
+          "columns": [
+            {
+              "expression": "koperasi_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "nik",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": true,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        },
+        "beneficiaries_koperasi_no_kk_idx": {
+          "name": "beneficiaries_koperasi_no_kk_idx",
+          "columns": [
+            {
+              "expression": "koperasi_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "no_kk",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        },
+        "beneficiaries_koperasi_active_name_idx": {
+          "name": "beneficiaries_koperasi_active_name_idx",
+          "columns": [
+            {
+              "expression": "koperasi_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "is_active",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "full_name",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        }
+      },
+      "foreignKeys": {
+        "beneficiaries_koperasi_id_koperasis_id_fk": {
+          "name": "beneficiaries_koperasi_id_koperasis_id_fk",
+          "tableFrom": "beneficiaries",
+          "tableTo": "koperasis",
+          "columnsFrom": [
+            "koperasi_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "restrict",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {
+        "beneficiaries_nik_check": {
+          "name": "beneficiaries_nik_check",
+          "value": "\"beneficiaries\".\"nik\" ~ '^[0-9]{16}$'"
+        },
+        "beneficiaries_no_kk_check": {
+          "name": "beneficiaries_no_kk_check",
+          "value": "\"beneficiaries\".\"no_kk\" ~ '^[0-9]{16}$'"
+        },
+        "beneficiaries_category_check": {
+          "name": "beneficiaries_category_check",
+          "value": "\"beneficiaries\".\"category\" IN ('RUMAH_TANGGA', 'UMKM')"
+        },
+        "beneficiaries_weekly_quota_check": {
+          "name": "beneficiaries_weekly_quota_check",
+          "value": "\"beneficiaries\".\"weekly_quota\" > 0"
+        }
+      },
+      "isRLSEnabled": false
+    },
+    "public.commodities": {
+      "name": "commodities",
+      "schema": "",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "uuid",
+          "primaryKey": true,
+          "notNull": true,
+          "default": "uuidv7()"
+        },
+        "koperasi_id": {
+          "name": "koperasi_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "code": {
+          "name": "code",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "name": {
+          "name": "name",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "unit": {
+          "name": "unit",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "default_price": {
+          "name": "default_price",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "default": 0
+        },
+        "rt_max_quota": {
+          "name": "rt_max_quota",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "default": 1
+        },
+        "umkm_max_quota": {
+          "name": "umkm_max_quota",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "default": 3
+        },
+        "rt_monthly_quota": {
+          "name": "rt_monthly_quota",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "umkm_monthly_quota": {
+          "name": "umkm_monthly_quota",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "require_official_kk": {
+          "name": "require_official_kk",
+          "type": "boolean",
+          "primaryKey": false,
+          "notNull": true,
+          "default": false
+        },
+        "enable_map_companion": {
+          "name": "enable_map_companion",
+          "type": "boolean",
+          "primaryKey": false,
+          "notNull": true,
+          "default": false
+        },
+        "is_active": {
+          "name": "is_active",
+          "type": "boolean",
+          "primaryKey": false,
+          "notNull": true,
+          "default": true
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        },
+        "updated_at": {
+          "name": "updated_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        }
+      },
+      "indexes": {
+        "commodities_koperasi_code_uidx": {
+          "name": "commodities_koperasi_code_uidx",
+          "columns": [
+            {
+              "expression": "koperasi_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "code",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": true,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        },
+        "commodities_koperasi_active_name_idx": {
+          "name": "commodities_koperasi_active_name_idx",
+          "columns": [
+            {
+              "expression": "koperasi_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "is_active",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "name",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        }
+      },
+      "foreignKeys": {
+        "commodities_koperasi_id_koperasis_id_fk": {
+          "name": "commodities_koperasi_id_koperasis_id_fk",
+          "tableFrom": "commodities",
+          "tableTo": "koperasis",
+          "columnsFrom": [
+            "koperasi_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "restrict",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {
+        "commodities_code_check": {
+          "name": "commodities_code_check",
+          "value": "\"commodities\".\"code\" ~ '^[A-Z0-9_]{2,40}$'"
+        },
+        "commodities_default_price_check": {
+          "name": "commodities_default_price_check",
+          "value": "\"commodities\".\"default_price\" >= 0"
+        },
+        "commodities_rt_max_quota_check": {
+          "name": "commodities_rt_max_quota_check",
+          "value": "\"commodities\".\"rt_max_quota\" > 0"
+        },
+        "commodities_umkm_max_quota_check": {
+          "name": "commodities_umkm_max_quota_check",
+          "value": "\"commodities\".\"umkm_max_quota\" > 0"
+        },
+        "commodities_rt_monthly_quota_check": {
+          "name": "commodities_rt_monthly_quota_check",
+          "value": "\"commodities\".\"rt_monthly_quota\" IS NULL OR \"commodities\".\"rt_monthly_quota\" > 0"
+        },
+        "commodities_umkm_monthly_quota_check": {
+          "name": "commodities_umkm_monthly_quota_check",
+          "value": "\"commodities\".\"umkm_monthly_quota\" IS NULL OR \"commodities\".\"umkm_monthly_quota\" > 0"
+        }
+      },
+      "isRLSEnabled": false
+    },
+    "public.jelantah_collector_sales": {
+      "name": "jelantah_collector_sales",
+      "schema": "",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "uuid",
+          "primaryKey": true,
+          "notNull": true,
+          "default": "uuidv7()"
+        },
+        "koperasi_id": {
+          "name": "koperasi_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "liters": {
+          "name": "liters",
+          "type": "numeric(10, 2)",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "price_per_liter": {
+          "name": "price_per_liter",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "total_amount": {
+          "name": "total_amount",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "buyer_name": {
+          "name": "buyer_name",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "note": {
+          "name": "note",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "operator_user_id": {
+          "name": "operator_user_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "operator_email": {
+          "name": "operator_email",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "voided_at": {
+          "name": "voided_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "voided_by_email": {
+          "name": "voided_by_email",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        }
+      },
+      "indexes": {
+        "jelantah_collector_sales_koperasi_created_idx": {
+          "name": "jelantah_collector_sales_koperasi_created_idx",
+          "columns": [
+            {
+              "expression": "koperasi_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "created_at",
+              "isExpression": false,
+              "asc": false,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        }
+      },
+      "foreignKeys": {
+        "jelantah_collector_sales_koperasi_id_koperasis_id_fk": {
+          "name": "jelantah_collector_sales_koperasi_id_koperasis_id_fk",
+          "tableFrom": "jelantah_collector_sales",
+          "tableTo": "koperasis",
+          "columnsFrom": [
+            "koperasi_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "restrict",
+          "onUpdate": "no action"
+        },
+        "jelantah_collector_sales_operator_user_id_user_profiles_user_id_fk": {
+          "name": "jelantah_collector_sales_operator_user_id_user_profiles_user_id_fk",
+          "tableFrom": "jelantah_collector_sales",
+          "tableTo": "user_profiles",
+          "columnsFrom": [
+            "operator_user_id"
+          ],
+          "columnsTo": [
+            "user_id"
+          ],
+          "onDelete": "set null",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {
+        "jelantah_collector_sales_liters_check": {
+          "name": "jelantah_collector_sales_liters_check",
+          "value": "\"jelantah_collector_sales\".\"liters\" > 0"
+        },
+        "jelantah_collector_sales_price_check": {
+          "name": "jelantah_collector_sales_price_check",
+          "value": "\"jelantah_collector_sales\".\"price_per_liter\" >= 0"
+        },
+        "jelantah_collector_sales_total_check": {
+          "name": "jelantah_collector_sales_total_check",
+          "value": "\"jelantah_collector_sales\".\"total_amount\" >= 0"
+        }
+      },
+      "isRLSEnabled": false
+    },
+    "public.jelantah_ledger": {
+      "name": "jelantah_ledger",
+      "schema": "",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "uuid",
+          "primaryKey": true,
+          "notNull": true,
+          "default": "uuidv7()"
+        },
+        "koperasi_id": {
+          "name": "koperasi_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "beneficiary_id": {
+          "name": "beneficiary_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "entry_type": {
+          "name": "entry_type",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "liters": {
+          "name": "liters",
+          "type": "numeric(10, 2)",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "rate_snapshot": {
+          "name": "rate_snapshot",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "reward_item_id": {
+          "name": "reward_item_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "reward_qty": {
+          "name": "reward_qty",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "points": {
+          "name": "points",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "operator_user_id": {
+          "name": "operator_user_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "operator_email": {
+          "name": "operator_email",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "voided_at": {
+          "name": "voided_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "voided_by_email": {
+          "name": "voided_by_email",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "void_reason": {
+          "name": "void_reason",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        }
+      },
+      "indexes": {
+        "jelantah_ledger_koperasi_ben_active_idx": {
+          "name": "jelantah_ledger_koperasi_ben_active_idx",
+          "columns": [
+            {
+              "expression": "koperasi_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "beneficiary_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "where": "\"jelantah_ledger\".\"voided_at\" IS NULL",
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        },
+        "jelantah_ledger_koperasi_created_idx": {
+          "name": "jelantah_ledger_koperasi_created_idx",
+          "columns": [
+            {
+              "expression": "koperasi_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "created_at",
+              "isExpression": false,
+              "asc": false,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        }
+      },
+      "foreignKeys": {
+        "jelantah_ledger_koperasi_id_koperasis_id_fk": {
+          "name": "jelantah_ledger_koperasi_id_koperasis_id_fk",
+          "tableFrom": "jelantah_ledger",
+          "tableTo": "koperasis",
+          "columnsFrom": [
+            "koperasi_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "restrict",
+          "onUpdate": "no action"
+        },
+        "jelantah_ledger_beneficiary_id_beneficiaries_id_fk": {
+          "name": "jelantah_ledger_beneficiary_id_beneficiaries_id_fk",
+          "tableFrom": "jelantah_ledger",
+          "tableTo": "beneficiaries",
+          "columnsFrom": [
+            "beneficiary_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "restrict",
+          "onUpdate": "no action"
+        },
+        "jelantah_ledger_reward_item_id_jelantah_reward_items_id_fk": {
+          "name": "jelantah_ledger_reward_item_id_jelantah_reward_items_id_fk",
+          "tableFrom": "jelantah_ledger",
+          "tableTo": "jelantah_reward_items",
+          "columnsFrom": [
+            "reward_item_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "restrict",
+          "onUpdate": "no action"
+        },
+        "jelantah_ledger_operator_user_id_user_profiles_user_id_fk": {
+          "name": "jelantah_ledger_operator_user_id_user_profiles_user_id_fk",
+          "tableFrom": "jelantah_ledger",
+          "tableTo": "user_profiles",
+          "columnsFrom": [
+            "operator_user_id"
+          ],
+          "columnsTo": [
+            "user_id"
+          ],
+          "onDelete": "set null",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {
+        "jelantah_ledger_entry_type_check": {
+          "name": "jelantah_ledger_entry_type_check",
+          "value": "\"jelantah_ledger\".\"entry_type\" IN ('DEPOSIT', 'REDEEM')"
+        },
+        "jelantah_ledger_points_nonzero_check": {
+          "name": "jelantah_ledger_points_nonzero_check",
+          "value": "\"jelantah_ledger\".\"points\" <> 0"
+        },
+        "jelantah_ledger_payload_check": {
+          "name": "jelantah_ledger_payload_check",
+          "value": "(\"jelantah_ledger\".\"entry_type\" = 'DEPOSIT' AND \"jelantah_ledger\".\"points\" > 0 AND \"jelantah_ledger\".\"liters\" > 0 AND \"jelantah_ledger\".\"rate_snapshot\" > 0) OR (\"jelantah_ledger\".\"entry_type\" = 'REDEEM' AND \"jelantah_ledger\".\"points\" < 0 AND \"jelantah_ledger\".\"reward_item_id\" IS NOT NULL AND \"jelantah_ledger\".\"reward_qty\" > 0)"
+        }
+      },
+      "isRLSEnabled": false
+    },
+    "public.jelantah_reward_items": {
+      "name": "jelantah_reward_items",
+      "schema": "",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "uuid",
+          "primaryKey": true,
+          "notNull": true,
+          "default": "uuidv7()"
+        },
+        "koperasi_id": {
+          "name": "koperasi_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "name": {
+          "name": "name",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "unit": {
+          "name": "unit",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "points_cost": {
+          "name": "points_cost",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "stock": {
+          "name": "stock",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "default": 0
+        },
+        "is_active": {
+          "name": "is_active",
+          "type": "boolean",
+          "primaryKey": false,
+          "notNull": true,
+          "default": true
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        },
+        "updated_at": {
+          "name": "updated_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        }
+      },
+      "indexes": {
+        "jelantah_reward_items_koperasi_active_name_idx": {
+          "name": "jelantah_reward_items_koperasi_active_name_idx",
+          "columns": [
+            {
+              "expression": "koperasi_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "is_active",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "name",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        }
+      },
+      "foreignKeys": {
+        "jelantah_reward_items_koperasi_id_koperasis_id_fk": {
+          "name": "jelantah_reward_items_koperasi_id_koperasis_id_fk",
+          "tableFrom": "jelantah_reward_items",
+          "tableTo": "koperasis",
+          "columnsFrom": [
+            "koperasi_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "restrict",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {
+        "jelantah_reward_items_points_cost_check": {
+          "name": "jelantah_reward_items_points_cost_check",
+          "value": "\"jelantah_reward_items\".\"points_cost\" > 0"
+        },
+        "jelantah_reward_items_stock_check": {
+          "name": "jelantah_reward_items_stock_check",
+          "value": "\"jelantah_reward_items\".\"stock\" >= 0"
+        }
+      },
+      "isRLSEnabled": false
+    },
+    "public.jelantah_settings": {
+      "name": "jelantah_settings",
+      "schema": "",
+      "columns": {
+        "koperasi_id": {
+          "name": "koperasi_id",
+          "type": "uuid",
+          "primaryKey": true,
+          "notNull": true
+        },
+        "points_per_liter": {
+          "name": "points_per_liter",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "default": 2500
+        },
+        "min_redeem_points": {
+          "name": "min_redeem_points",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "default": 20000
+        },
+        "updated_at": {
+          "name": "updated_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        },
+        "updated_by_email": {
+          "name": "updated_by_email",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        }
+      },
+      "indexes": {},
+      "foreignKeys": {
+        "jelantah_settings_koperasi_id_koperasis_id_fk": {
+          "name": "jelantah_settings_koperasi_id_koperasis_id_fk",
+          "tableFrom": "jelantah_settings",
+          "tableTo": "koperasis",
+          "columnsFrom": [
+            "koperasi_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "restrict",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {
+        "jelantah_settings_points_per_liter_check": {
+          "name": "jelantah_settings_points_per_liter_check",
+          "value": "\"jelantah_settings\".\"points_per_liter\" > 0"
+        },
+        "jelantah_settings_min_redeem_points_check": {
+          "name": "jelantah_settings_min_redeem_points_check",
+          "value": "\"jelantah_settings\".\"min_redeem_points\" >= 0"
+        }
+      },
+      "isRLSEnabled": false
+    },
+    "public.koperasi_invites": {
+      "name": "koperasi_invites",
+      "schema": "",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "uuid",
+          "primaryKey": true,
+          "notNull": true,
+          "default": "uuidv7()"
+        },
+        "koperasi_id": {
+          "name": "koperasi_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "email": {
+          "name": "email",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "full_name": {
+          "name": "full_name",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "''"
+        },
+        "role": {
+          "name": "role",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "status": {
+          "name": "status",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "'PENDING'"
+        },
+        "invited_by_user_id": {
+          "name": "invited_by_user_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "claimed_by_user_id": {
+          "name": "claimed_by_user_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "claimed_at": {
+          "name": "claimed_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        }
+      },
+      "indexes": {
+        "koperasi_invites_pending_email_uidx": {
+          "name": "koperasi_invites_pending_email_uidx",
+          "columns": [
+            {
+              "expression": "email",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": true,
+          "where": "\"koperasi_invites\".\"status\" = 'PENDING'",
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        },
+        "koperasi_invites_koperasi_status_created_idx": {
+          "name": "koperasi_invites_koperasi_status_created_idx",
+          "columns": [
+            {
+              "expression": "koperasi_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "status",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "created_at",
+              "isExpression": false,
+              "asc": false,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        }
+      },
+      "foreignKeys": {
+        "koperasi_invites_koperasi_id_koperasis_id_fk": {
+          "name": "koperasi_invites_koperasi_id_koperasis_id_fk",
+          "tableFrom": "koperasi_invites",
+          "tableTo": "koperasis",
+          "columnsFrom": [
+            "koperasi_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "restrict",
+          "onUpdate": "no action"
+        },
+        "koperasi_invites_invited_by_user_id_user_profiles_user_id_fk": {
+          "name": "koperasi_invites_invited_by_user_id_user_profiles_user_id_fk",
+          "tableFrom": "koperasi_invites",
+          "tableTo": "user_profiles",
+          "columnsFrom": [
+            "invited_by_user_id"
+          ],
+          "columnsTo": [
+            "user_id"
+          ],
+          "onDelete": "restrict",
+          "onUpdate": "no action"
+        },
+        "koperasi_invites_claimed_by_user_id_user_profiles_user_id_fk": {
+          "name": "koperasi_invites_claimed_by_user_id_user_profiles_user_id_fk",
+          "tableFrom": "koperasi_invites",
+          "tableTo": "user_profiles",
+          "columnsFrom": [
+            "claimed_by_user_id"
+          ],
+          "columnsTo": [
+            "user_id"
+          ],
+          "onDelete": "set null",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {
+        "koperasi_invites_role_check": {
+          "name": "koperasi_invites_role_check",
+          "value": "\"koperasi_invites\".\"role\" IN ('ADMIN', 'PEGAWAI')"
+        },
+        "koperasi_invites_status_check": {
+          "name": "koperasi_invites_status_check",
+          "value": "\"koperasi_invites\".\"status\" IN ('PENDING', 'CLAIMED', 'REVOKED')"
+        }
+      },
+      "isRLSEnabled": false
+    },
+    "public.koperasi_memberships": {
+      "name": "koperasi_memberships",
+      "schema": "",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "uuid",
+          "primaryKey": true,
+          "notNull": true,
+          "default": "uuidv7()"
+        },
+        "koperasi_id": {
+          "name": "koperasi_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "user_id": {
+          "name": "user_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "role": {
+          "name": "role",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "status": {
+          "name": "status",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "'ACTIVE'"
+        },
+        "assigned_by_user_id": {
+          "name": "assigned_by_user_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        },
+        "updated_at": {
+          "name": "updated_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        }
+      },
+      "indexes": {
+        "koperasi_memberships_koperasi_user_uidx": {
+          "name": "koperasi_memberships_koperasi_user_uidx",
+          "columns": [
+            {
+              "expression": "koperasi_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "user_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": true,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        },
+        "koperasi_memberships_active_user_uidx": {
+          "name": "koperasi_memberships_active_user_uidx",
+          "columns": [
+            {
+              "expression": "user_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": true,
+          "where": "\"koperasi_memberships\".\"status\" = 'ACTIVE'",
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        },
+        "koperasi_memberships_koperasi_status_role_idx": {
+          "name": "koperasi_memberships_koperasi_status_role_idx",
+          "columns": [
+            {
+              "expression": "koperasi_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "status",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "role",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        }
+      },
+      "foreignKeys": {
+        "koperasi_memberships_koperasi_id_koperasis_id_fk": {
+          "name": "koperasi_memberships_koperasi_id_koperasis_id_fk",
+          "tableFrom": "koperasi_memberships",
+          "tableTo": "koperasis",
+          "columnsFrom": [
+            "koperasi_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "restrict",
+          "onUpdate": "no action"
+        },
+        "koperasi_memberships_user_id_user_profiles_user_id_fk": {
+          "name": "koperasi_memberships_user_id_user_profiles_user_id_fk",
+          "tableFrom": "koperasi_memberships",
+          "tableTo": "user_profiles",
+          "columnsFrom": [
+            "user_id"
+          ],
+          "columnsTo": [
+            "user_id"
+          ],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        },
+        "koperasi_memberships_assigned_by_user_id_user_profiles_user_id_fk": {
+          "name": "koperasi_memberships_assigned_by_user_id_user_profiles_user_id_fk",
+          "tableFrom": "koperasi_memberships",
+          "tableTo": "user_profiles",
+          "columnsFrom": [
+            "assigned_by_user_id"
+          ],
+          "columnsTo": [
+            "user_id"
+          ],
+          "onDelete": "set null",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {
+        "koperasi_memberships_role_check": {
+          "name": "koperasi_memberships_role_check",
+          "value": "\"koperasi_memberships\".\"role\" IN ('ADMIN', 'PEGAWAI')"
+        },
+        "koperasi_memberships_status_check": {
+          "name": "koperasi_memberships_status_check",
+          "value": "\"koperasi_memberships\".\"status\" IN ('ACTIVE', 'DISABLED')"
+        }
+      },
+      "isRLSEnabled": false
+    },
+    "public.koperasis": {
+      "name": "koperasis",
+      "schema": "",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "uuid",
+          "primaryKey": true,
+          "notNull": true,
+          "default": "uuidv7()"
+        },
+        "name": {
+          "name": "name",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "slug": {
+          "name": "slug",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "address": {
+          "name": "address",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "''"
+        },
+        "logo_url": {
+          "name": "logo_url",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "timezone": {
+          "name": "timezone",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "'Asia/Makassar'"
+        },
+        "is_active": {
+          "name": "is_active",
+          "type": "boolean",
+          "primaryKey": false,
+          "notNull": true,
+          "default": true
+        },
+        "enabled_modules": {
+          "name": "enabled_modules",
+          "type": "jsonb",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "'{\"dokumen\":true,\"subsidi_warga\":false,\"bank_jelantah\":false,\"ai_scan\":false,\"ai_assistant\":false}'::jsonb"
+        },
+        "ai_scan_credits": {
+          "name": "ai_scan_credits",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "default": 0
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        },
+        "updated_at": {
+          "name": "updated_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        }
+      },
+      "indexes": {},
+      "foreignKeys": {},
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {
+        "koperasis_slug_unique": {
+          "name": "koperasis_slug_unique",
+          "nullsNotDistinct": false,
+          "columns": [
+            "slug"
+          ]
+        }
+      },
+      "policies": {},
+      "checkConstraints": {
+        "koperasis_slug_check": {
+          "name": "koperasis_slug_check",
+          "value": "\"koperasis\".\"slug\" ~ '^[a-z0-9]+(?:-[a-z0-9]+)*$' AND length(\"koperasis\".\"slug\") BETWEEN 2 AND 60"
+        },
+        "koperasis_timezone_check": {
+          "name": "koperasis_timezone_check",
+          "value": "\"koperasis\".\"timezone\" IN ('Asia/Jakarta', 'Asia/Makassar', 'Asia/Jayapura')"
+        },
+        "koperasis_ai_scan_credits_check": {
+          "name": "koperasis_ai_scan_credits_check",
+          "value": "\"koperasis\".\"ai_scan_credits\" >= 0"
+        }
+      },
+      "isRLSEnabled": false
+    },
+    "public.security_rate_limits": {
+      "name": "security_rate_limits",
+      "schema": "",
+      "columns": {
+        "key": {
+          "name": "key",
+          "type": "text",
+          "primaryKey": true,
+          "notNull": true
+        },
+        "count": {
+          "name": "count",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "default": 1
+        },
+        "reset_at": {
+          "name": "reset_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true
+        }
+      },
+      "indexes": {
+        "security_rate_limits_reset_at_idx": {
+          "name": "security_rate_limits_reset_at_idx",
+          "columns": [
+            {
+              "expression": "reset_at",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        }
+      },
+      "foreignKeys": {},
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {},
+      "isRLSEnabled": false
+    },
+    "public.stb_documents": {
+      "name": "stb_documents",
+      "schema": "",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "uuid",
+          "primaryKey": true,
+          "notNull": true,
+          "default": "uuidv7()"
+        },
+        "koperasi_id": {
+          "name": "koperasi_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "stb_number": {
+          "name": "stb_number",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "no_do": {
+          "name": "no_do",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "''"
+        },
+        "no_po": {
+          "name": "no_po",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "''"
+        },
+        "received_date": {
+          "name": "received_date",
+          "type": "date",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "received_time": {
+          "name": "received_time",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "''"
+        },
+        "sender_name": {
+          "name": "sender_name",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "sender_address": {
+          "name": "sender_address",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "''"
+        },
+        "receiver_name": {
+          "name": "receiver_name",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "items": {
+          "name": "items",
+          "type": "jsonb",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "created_by_name": {
+          "name": "created_by_name",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "''"
+        },
+        "received_by_name": {
+          "name": "received_by_name",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "''"
+        },
+        "operator_user_id": {
+          "name": "operator_user_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "operator_email": {
+          "name": "operator_email",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "updated_by_email": {
+          "name": "updated_by_email",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        },
+        "updated_at": {
+          "name": "updated_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        },
+        "voided_at": {
+          "name": "voided_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "voided_by_email": {
+          "name": "voided_by_email",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "void_reason": {
+          "name": "void_reason",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        }
+      },
+      "indexes": {
+        "stb_documents_koperasi_stb_number_uidx": {
+          "name": "stb_documents_koperasi_stb_number_uidx",
+          "columns": [
+            {
+              "expression": "koperasi_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "stb_number",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": true,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        },
+        "stb_documents_koperasi_received_created_idx": {
+          "name": "stb_documents_koperasi_received_created_idx",
+          "columns": [
+            {
+              "expression": "koperasi_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "received_date",
+              "isExpression": false,
+              "asc": false,
+              "nulls": "last"
+            },
+            {
+              "expression": "created_at",
+              "isExpression": false,
+              "asc": false,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        },
+        "stb_documents_koperasi_active_created_idx": {
+          "name": "stb_documents_koperasi_active_created_idx",
+          "columns": [
+            {
+              "expression": "koperasi_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "created_at",
+              "isExpression": false,
+              "asc": false,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "where": "\"stb_documents\".\"voided_at\" IS NULL",
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        }
+      },
+      "foreignKeys": {
+        "stb_documents_koperasi_id_koperasis_id_fk": {
+          "name": "stb_documents_koperasi_id_koperasis_id_fk",
+          "tableFrom": "stb_documents",
+          "tableTo": "koperasis",
+          "columnsFrom": [
+            "koperasi_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "restrict",
+          "onUpdate": "no action"
+        },
+        "stb_documents_operator_user_id_user_profiles_user_id_fk": {
+          "name": "stb_documents_operator_user_id_user_profiles_user_id_fk",
+          "tableFrom": "stb_documents",
+          "tableTo": "user_profiles",
+          "columnsFrom": [
+            "operator_user_id"
+          ],
+          "columnsTo": [
+            "user_id"
+          ],
+          "onDelete": "set null",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {
+        "stb_documents_items_check": {
+          "name": "stb_documents_items_check",
+          "value": "jsonb_typeof(\"stb_documents\".\"items\") = 'array' AND jsonb_array_length(\"stb_documents\".\"items\") >= 1"
+        }
+      },
+      "isRLSEnabled": false
+    },
+    "public.stb_sequences": {
+      "name": "stb_sequences",
+      "schema": "",
+      "columns": {
+        "koperasi_id": {
+          "name": "koperasi_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "date_key": {
+          "name": "date_key",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "last_seq": {
+          "name": "last_seq",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "default": 0
+        }
+      },
+      "indexes": {},
+      "foreignKeys": {
+        "stb_sequences_koperasi_id_koperasis_id_fk": {
+          "name": "stb_sequences_koperasi_id_koperasis_id_fk",
+          "tableFrom": "stb_sequences",
+          "tableTo": "koperasis",
+          "columnsFrom": [
+            "koperasi_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "restrict",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {
+        "stb_sequences_koperasi_id_date_key_pk": {
+          "name": "stb_sequences_koperasi_id_date_key_pk",
+          "columns": [
+            "koperasi_id",
+            "date_key"
+          ]
+        }
+      },
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {
+        "stb_sequences_last_seq_check": {
+          "name": "stb_sequences_last_seq_check",
+          "value": "\"stb_sequences\".\"last_seq\" >= 0"
+        }
+      },
+      "isRLSEnabled": false
+    },
+    "public.stock_batches": {
+      "name": "stock_batches",
+      "schema": "",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "uuid",
+          "primaryKey": true,
+          "notNull": true,
+          "default": "uuidv7()"
+        },
+        "koperasi_id": {
+          "name": "koperasi_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "commodity_id": {
+          "name": "commodity_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "batch_name": {
+          "name": "batch_name",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "initial_stock": {
+          "name": "initial_stock",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "remaining_stock": {
+          "name": "remaining_stock",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "price": {
+          "name": "price",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "default": 0
+        },
+        "status": {
+          "name": "status",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "'OPEN'"
+        },
+        "quota_mode": {
+          "name": "quota_mode",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "'per_kk'"
+        },
+        "opened_by_user_id": {
+          "name": "opened_by_user_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "opened_by_email": {
+          "name": "opened_by_email",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "closed_at": {
+          "name": "closed_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        },
+        "updated_at": {
+          "name": "updated_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        }
+      },
+      "indexes": {
+        "stock_batches_koperasi_commodity_open_uidx": {
+          "name": "stock_batches_koperasi_commodity_open_uidx",
+          "columns": [
+            {
+              "expression": "koperasi_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "commodity_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": true,
+          "where": "\"stock_batches\".\"status\" = 'OPEN'",
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        },
+        "stock_batches_koperasi_status_created_idx": {
+          "name": "stock_batches_koperasi_status_created_idx",
+          "columns": [
+            {
+              "expression": "koperasi_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "status",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "created_at",
+              "isExpression": false,
+              "asc": false,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        },
+        "stock_batches_commodity_idx": {
+          "name": "stock_batches_commodity_idx",
+          "columns": [
+            {
+              "expression": "commodity_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        }
+      },
+      "foreignKeys": {
+        "stock_batches_koperasi_id_koperasis_id_fk": {
+          "name": "stock_batches_koperasi_id_koperasis_id_fk",
+          "tableFrom": "stock_batches",
+          "tableTo": "koperasis",
+          "columnsFrom": [
+            "koperasi_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "restrict",
+          "onUpdate": "no action"
+        },
+        "stock_batches_commodity_id_commodities_id_fk": {
+          "name": "stock_batches_commodity_id_commodities_id_fk",
+          "tableFrom": "stock_batches",
+          "tableTo": "commodities",
+          "columnsFrom": [
+            "commodity_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "restrict",
+          "onUpdate": "no action"
+        },
+        "stock_batches_opened_by_user_id_user_profiles_user_id_fk": {
+          "name": "stock_batches_opened_by_user_id_user_profiles_user_id_fk",
+          "tableFrom": "stock_batches",
+          "tableTo": "user_profiles",
+          "columnsFrom": [
+            "opened_by_user_id"
+          ],
+          "columnsTo": [
+            "user_id"
+          ],
+          "onDelete": "set null",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {
+        "stock_batches_status_check": {
+          "name": "stock_batches_status_check",
+          "value": "\"stock_batches\".\"status\" IN ('OPEN', 'CLOSED')"
+        },
+        "stock_batches_quota_mode_check": {
+          "name": "stock_batches_quota_mode_check",
+          "value": "\"stock_batches\".\"quota_mode\" IN ('per_kk', 'per_ktp')"
+        },
+        "stock_batches_initial_stock_check": {
+          "name": "stock_batches_initial_stock_check",
+          "value": "\"stock_batches\".\"initial_stock\" > 0"
+        },
+        "stock_batches_remaining_stock_check": {
+          "name": "stock_batches_remaining_stock_check",
+          "value": "\"stock_batches\".\"remaining_stock\" >= 0 AND \"stock_batches\".\"remaining_stock\" <= \"stock_batches\".\"initial_stock\""
+        },
+        "stock_batches_price_check": {
+          "name": "stock_batches_price_check",
+          "value": "\"stock_batches\".\"price\" >= 0"
+        }
+      },
+      "isRLSEnabled": false
+    },
+    "public.subsidy_transactions": {
+      "name": "subsidy_transactions",
+      "schema": "",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "uuid",
+          "primaryKey": true,
+          "notNull": true,
+          "default": "uuidv7()"
+        },
+        "koperasi_id": {
+          "name": "koperasi_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "batch_id": {
+          "name": "batch_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "beneficiary_id": {
+          "name": "beneficiary_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "quantity": {
+          "name": "quantity",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "unit_price": {
+          "name": "unit_price",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "total_price": {
+          "name": "total_price",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "operator_user_id": {
+          "name": "operator_user_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "operator_email": {
+          "name": "operator_email",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "map_sync_status": {
+          "name": "map_sync_status",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "'NOT_REQUIRED'"
+        },
+        "map_synced_at": {
+          "name": "map_synced_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "map_synced_by_email": {
+          "name": "map_synced_by_email",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "voided_at": {
+          "name": "voided_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "voided_by_email": {
+          "name": "voided_by_email",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "void_reason": {
+          "name": "void_reason",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        }
+      },
+      "indexes": {
+        "subsidy_transactions_koperasi_active_created_idx": {
+          "name": "subsidy_transactions_koperasi_active_created_idx",
+          "columns": [
+            {
+              "expression": "koperasi_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "created_at",
+              "isExpression": false,
+              "asc": false,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "where": "\"subsidy_transactions\".\"voided_at\" IS NULL",
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        },
+        "subsidy_transactions_koperasi_batch_ben_idx": {
+          "name": "subsidy_transactions_koperasi_batch_ben_idx",
+          "columns": [
+            {
+              "expression": "koperasi_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "batch_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "beneficiary_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "where": "\"subsidy_transactions\".\"voided_at\" IS NULL",
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        },
+        "subsidy_transactions_koperasi_ben_idx": {
+          "name": "subsidy_transactions_koperasi_ben_idx",
+          "columns": [
+            {
+              "expression": "koperasi_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "beneficiary_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "where": "\"subsidy_transactions\".\"voided_at\" IS NULL",
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        },
+        "subsidy_transactions_koperasi_map_pending_idx": {
+          "name": "subsidy_transactions_koperasi_map_pending_idx",
+          "columns": [
+            {
+              "expression": "koperasi_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "created_at",
+              "isExpression": false,
+              "asc": false,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "where": "\"subsidy_transactions\".\"map_sync_status\" = 'PENDING' AND \"subsidy_transactions\".\"voided_at\" IS NULL",
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        }
+      },
+      "foreignKeys": {
+        "subsidy_transactions_koperasi_id_koperasis_id_fk": {
+          "name": "subsidy_transactions_koperasi_id_koperasis_id_fk",
+          "tableFrom": "subsidy_transactions",
+          "tableTo": "koperasis",
+          "columnsFrom": [
+            "koperasi_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "restrict",
+          "onUpdate": "no action"
+        },
+        "subsidy_transactions_batch_id_stock_batches_id_fk": {
+          "name": "subsidy_transactions_batch_id_stock_batches_id_fk",
+          "tableFrom": "subsidy_transactions",
+          "tableTo": "stock_batches",
+          "columnsFrom": [
+            "batch_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "restrict",
+          "onUpdate": "no action"
+        },
+        "subsidy_transactions_beneficiary_id_beneficiaries_id_fk": {
+          "name": "subsidy_transactions_beneficiary_id_beneficiaries_id_fk",
+          "tableFrom": "subsidy_transactions",
+          "tableTo": "beneficiaries",
+          "columnsFrom": [
+            "beneficiary_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "restrict",
+          "onUpdate": "no action"
+        },
+        "subsidy_transactions_operator_user_id_user_profiles_user_id_fk": {
+          "name": "subsidy_transactions_operator_user_id_user_profiles_user_id_fk",
+          "tableFrom": "subsidy_transactions",
+          "tableTo": "user_profiles",
+          "columnsFrom": [
+            "operator_user_id"
+          ],
+          "columnsTo": [
+            "user_id"
+          ],
+          "onDelete": "set null",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {
+        "subsidy_transactions_quantity_check": {
+          "name": "subsidy_transactions_quantity_check",
+          "value": "\"subsidy_transactions\".\"quantity\" > 0"
+        },
+        "subsidy_transactions_unit_price_check": {
+          "name": "subsidy_transactions_unit_price_check",
+          "value": "\"subsidy_transactions\".\"unit_price\" >= 0"
+        },
+        "subsidy_transactions_total_price_check": {
+          "name": "subsidy_transactions_total_price_check",
+          "value": "\"subsidy_transactions\".\"total_price\" >= 0"
+        },
+        "subsidy_transactions_map_sync_status_check": {
+          "name": "subsidy_transactions_map_sync_status_check",
+          "value": "\"subsidy_transactions\".\"map_sync_status\" IN ('NOT_REQUIRED', 'PENDING', 'SYNCED')"
+        }
+      },
+      "isRLSEnabled": false
+    },
+    "public.user_profiles": {
+      "name": "user_profiles",
+      "schema": "",
+      "columns": {
+        "user_id": {
+          "name": "user_id",
+          "type": "uuid",
+          "primaryKey": true,
+          "notNull": true
+        },
+        "email": {
+          "name": "email",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "full_name": {
+          "name": "full_name",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "''"
+        },
+        "requested_koperasi_name": {
+          "name": "requested_koperasi_name",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "''"
+        },
+        "global_role": {
+          "name": "global_role",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "'USER'"
+        },
+        "is_active": {
+          "name": "is_active",
+          "type": "boolean",
+          "primaryKey": false,
+          "notNull": true,
+          "default": true
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        },
+        "updated_at": {
+          "name": "updated_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        }
+      },
+      "indexes": {},
+      "foreignKeys": {},
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {
+        "user_profiles_email_unique": {
+          "name": "user_profiles_email_unique",
+          "nullsNotDistinct": false,
+          "columns": [
+            "email"
+          ]
+        }
+      },
+      "policies": {},
+      "checkConstraints": {
+        "user_profiles_global_role_check": {
+          "name": "user_profiles_global_role_check",
+          "value": "\"user_profiles\".\"global_role\" IN ('SUPERADMIN', 'USER')"
+        }
+      },
+      "isRLSEnabled": false
+    }
+  },
+  "enums": {},
+  "schemas": {},
+  "sequences": {},
+  "roles": {},
+  "policies": {},
+  "views": {},
+  "_meta": {
+    "columns": {},
+    "schemas": {},
+    "tables": {}
+  }
+}

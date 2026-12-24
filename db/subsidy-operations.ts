@@ -15,6 +15,10 @@ export type DefaultCommoditySeed = {
   defaultPrice: number;
   rtMaxQuota: number;
   umkmMaxQuota: number;
+  rtMonthlyQuota: number | null;
+  umkmMonthlyQuota: number | null;
+  requireOfficialKk: boolean;
+  enableMapCompanion: boolean;
 };
 
 export const DEFAULT_KOPERASI_COMMODITIES: readonly DefaultCommoditySeed[] = [
@@ -25,6 +29,10 @@ export const DEFAULT_KOPERASI_COMMODITIES: readonly DefaultCommoditySeed[] = [
     defaultPrice: 18500,
     rtMaxQuota: 1,
     umkmMaxQuota: 3,
+    rtMonthlyQuota: 4,
+    umkmMonthlyQuota: 16,
+    requireOfficialKk: true,
+    enableMapCompanion: true,
   },
   {
     code: "BERAS_SPHP",
@@ -33,6 +41,10 @@ export const DEFAULT_KOPERASI_COMMODITIES: readonly DefaultCommoditySeed[] = [
     defaultPrice: 62500,
     rtMaxQuota: 2,
     umkmMaxQuota: 4,
+    rtMonthlyQuota: null,
+    umkmMonthlyQuota: null,
+    requireOfficialKk: false,
+    enableMapCompanion: false,
   },
   {
     code: "MINYAK_GORENG",
@@ -41,6 +53,10 @@ export const DEFAULT_KOPERASI_COMMODITIES: readonly DefaultCommoditySeed[] = [
     defaultPrice: 15700,
     rtMaxQuota: 2,
     umkmMaxQuota: 4,
+    rtMonthlyQuota: null,
+    umkmMonthlyQuota: null,
+    requireOfficialKk: false,
+    enableMapCompanion: false,
   },
   {
     code: "PUPUK_SUBSIDI",
@@ -49,6 +65,10 @@ export const DEFAULT_KOPERASI_COMMODITIES: readonly DefaultCommoditySeed[] = [
     defaultPrice: 112500,
     rtMaxQuota: 2,
     umkmMaxQuota: 5,
+    rtMonthlyQuota: null,
+    umkmMonthlyQuota: null,
+    requireOfficialKk: false,
+    enableMapCompanion: false,
   },
 ] as const;
 
@@ -88,6 +108,10 @@ export async function ensureDefaultCommoditiesForKoperasi(
         defaultPrice: item.defaultPrice,
         rtMaxQuota: item.rtMaxQuota,
         umkmMaxQuota: item.umkmMaxQuota,
+        rtMonthlyQuota: item.rtMonthlyQuota,
+        umkmMonthlyQuota: item.umkmMonthlyQuota,
+        requireOfficialKk: item.requireOfficialKk,
+        enableMapCompanion: item.enableMapCompanion,
         isActive: true,
       })),
     )

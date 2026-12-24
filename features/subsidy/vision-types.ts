@@ -22,6 +22,7 @@ export type IdentityDocumentScanResult = {
   nik: string;
   fullName: string;
   rtRw: string;
+  address: string;
   familyMembers: ScannedFamilyMember[];
   existingNikStatus?: "new" | "ktp_only" | "valid_kk";
   cached: boolean;

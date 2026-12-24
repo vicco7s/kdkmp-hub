@@ -36,6 +36,13 @@
       "when": 1797843554202,
       "tag": "0004_loving_black_panther",
       "breakpoints": true
+    },
+    {
+      "idx": 5,
+      "version": "7",
+      "when": 1798100865757,
+      "tag": "0005_condemned_mandrill",
+      "breakpoints": true
     }
   ]
 }
