@@ -232,6 +232,7 @@ export function evaluateDuplicateKkConflict(input: {
   incomingNoKk: string;
   existingMembers: readonly { id: string; fullName: string }[];
   selfId?: string;
+  selfNoKk?: string | null;
   confirmJoinExistingKk: boolean;
 }):
   | { ok: true }
@@ -242,6 +243,13 @@ export function evaluateDuplicateKkConflict(input: {
       message: string;
     } {
   if (!isValidNoKk(input.incomingNoKk) || input.confirmJoinExistingKk) {
+    return { ok: true };
+  }
+
+  if (
+    isValidNoKk(input.selfNoKk) &&
+    input.incomingNoKk.trim() === input.selfNoKk.trim()
+  ) {
     return { ok: true };
   }
 

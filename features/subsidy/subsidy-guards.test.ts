@@ -161,6 +161,38 @@ describe("evaluateDuplicateKkConflict", () => {
     assert.deepEqual(result, { ok: true });
   });
 
+  it("allows unchanged shared official 16-digit no_kk even when other family members exist", () => {
+    const result = evaluateDuplicateKkConflict({
+      incomingNoKk: "3201010101010001",
+      existingMembers: [
+        { id: "b1", fullName: "BUDI" },
+        { id: "b2", fullName: "SITI" },
+      ],
+      selfId: "b1",
+      selfNoKk: "3201010101010001",
+      confirmJoinExistingKk: false,
+    });
+
+    assert.deepEqual(result, { ok: true });
+  });
+
+  it("blocks changing from one official KK to a different family's official KK without confirmation", () => {
+    const result = evaluateDuplicateKkConflict({
+      incomingNoKk: "3201010101010002",
+      existingMembers: [{ id: "b2", fullName: "SITI" }],
+      selfId: "b1",
+      selfNoKk: "3201010101010001",
+      confirmJoinExistingKk: false,
+    });
+
+    assert.equal(result.ok, false);
+    if (!result.ok) {
+      assert.equal(result.code, "DUPLICATE_KK_CONFIRM_REQUIRED");
+      assert.deepEqual(result.existingMembers, ["SITI"]);
+      assert.match(result.message, /SITI/);
+    }
+  });
+
   it("blocks moving to another family's official 16-digit no_kk without confirmation", () => {
     const result = evaluateDuplicateKkConflict({
       incomingNoKk: "3201010101010002",

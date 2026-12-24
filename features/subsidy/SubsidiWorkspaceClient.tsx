@@ -276,6 +276,7 @@ export function SubsidiWorkspaceClient({
           }
           onTransactionSuccess={showToastAndRefresh}
           pendingMapTransactions={initialData.pendingMapTransactions}
+          refreshKey={wargaRefreshKey}
           slug={slug}
           timezone={timezone}
         />

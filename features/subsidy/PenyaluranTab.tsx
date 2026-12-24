@@ -45,6 +45,7 @@ type PenyaluranTabProps = {
   onOpenQuickAdd: (initialQuery: string) => void;
   onEditBeneficiary?: (item: AdminBeneficiarySearchItem) => void;
   onOpenBatchTab: () => void;
+  refreshKey?: number;
 };
 
 export function PenyaluranTab({
@@ -56,6 +57,7 @@ export function PenyaluranTab({
   onOpenQuickAdd,
   onEditBeneficiary,
   onOpenBatchTab,
+  refreshKey = 0,
 }: PenyaluranTabProps) {
   const [selectedBatchId, setSelectedBatchId] = useState<string>(
     activeBatches[0]?.id ?? "",
@@ -142,7 +144,7 @@ export function PenyaluranTab({
       cancelled = true;
       clearTimeout(timer);
     };
-  }, [slug, query, effectiveBatchId, selectedBenId]);
+  }, [slug, query, effectiveBatchId, selectedBenId, refreshKey]);
 
   async function handleSubmitTransaction(mapAction?: "SYNCED" | "PENDING") {
     if (!activeBatch || !selectedBeneficiary) return;

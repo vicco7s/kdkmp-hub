@@ -796,7 +796,14 @@ export async function upsertBeneficiaryAction(
         existingNoKk: existing?.noKk ?? null,
       });
 
-    if (isValidNoKk(storedNoKk) && !confirmJoinExistingKk) {
+    const isUnchangedOfficialKk =
+      isValidNoKk(existing?.noKk) && storedNoKk === existing.noKk;
+
+    if (
+      isValidNoKk(storedNoKk) &&
+      !confirmJoinExistingKk &&
+      !isUnchangedOfficialKk
+    ) {
       const sameKkMembers = await db
         .select({ id: beneficiaries.id, fullName: beneficiaries.fullName })
         .from(beneficiaries)
@@ -812,6 +819,7 @@ export async function upsertBeneficiaryAction(
         incomingNoKk: storedNoKk,
         existingMembers: sameKkMembers,
         selfId: existing?.id,
+        selfNoKk: existing?.noKk ?? null,
         confirmJoinExistingKk,
       });
 
@@ -849,7 +857,7 @@ export async function upsertBeneficiaryAction(
           rtRw,
           ...(address ? { address } : {}),
           ...(nib ? { nib } : {}),
-          ...(hasIsRegisteredMapField ? { isRegisteredMap } : {}),
+          ...(isRegisteredMap ? { isRegisteredMap: true } : {}),
           category: validated.category,
           weeklyQuota,
           isActive: true,
@@ -1241,7 +1249,30 @@ export async function updateBeneficiaryAction(
   const koperasiId = access.ctx.koperasi.id;
 
   try {
-    if (isValidNoKk(storedNoKk) && !confirmJoinExistingKk) {
+    const [existing] = await db
+      .select({ noKk: beneficiaries.noKk })
+      .from(beneficiaries)
+      .where(
+        and(eq(beneficiaries.id, id), eq(beneficiaries.koperasiId, koperasiId)),
+      )
+      .limit(1);
+
+    if (!existing) {
+      return {
+        success: false,
+        message: "Data warga tidak ditemukan.",
+        data: null,
+      };
+    }
+
+    const isUnchangedOfficialKk =
+      isValidNoKk(existing.noKk) && storedNoKk === existing.noKk;
+
+    if (
+      isValidNoKk(storedNoKk) &&
+      !confirmJoinExistingKk &&
+      !isUnchangedOfficialKk
+    ) {
       const sameKkMembers = await db
         .select({ id: beneficiaries.id, fullName: beneficiaries.fullName })
         .from(beneficiaries)
@@ -1257,6 +1288,7 @@ export async function updateBeneficiaryAction(
         incomingNoKk: storedNoKk,
         existingMembers: sameKkMembers,
         selfId: id,
+        selfNoKk: existing.noKk,
         confirmJoinExistingKk,
       });
 
