@@ -243,6 +243,28 @@ export function SubsidiWorkspaceClient({
       {activeTab === "penyaluran" ? (
         <PenyaluranTab
           activeBatches={initialData.activeBatches}
+          onEditBeneficiary={(item) =>
+            setModalState({
+              open: true,
+              mode: "edit_single",
+              editingItem: {
+                id: item.id,
+                nik: item.nik,
+                noKk: item.noKk,
+                hasValidKk: item.hasValidKk,
+                fullName: item.fullName,
+                rtRw: item.rtRw,
+                address: item.address,
+                nib: item.nib,
+                isRegisteredMap: item.isRegisteredMap,
+                category: item.category,
+                weeklyQuota: 1,
+                isActive: true,
+                createdAt: "",
+              },
+              initialQuery: "",
+            })
+          }
           onOpenBatchTab={() => setActiveTab("batch")}
           onOpenQuickAdd={(initialQuery) =>
             setModalState({
@@ -253,7 +275,9 @@ export function SubsidiWorkspaceClient({
             })
           }
           onTransactionSuccess={showToastAndRefresh}
+          pendingMapTransactions={initialData.pendingMapTransactions}
           slug={slug}
+          timezone={timezone}
         />
       ) : null}
 

@@ -52,6 +52,7 @@ export function RiwayatLpjTab({
   const [endDate, setEndDate] = useState("");
   const [batchFilter, setBatchFilter] = useState("ALL");
   const [includeVoided, setIncludeVoided] = useState(false);
+  const [onlyPendingMap, setOnlyPendingMap] = useState(false);
 
   const [reportRows, setReportRows] = useState<SubsidyTransactionItem[] | null>(
     null,
@@ -65,7 +66,13 @@ export function RiwayatLpjTab({
   const [voidReason, setVoidReason] = useState("");
   const [voiding, setVoiding] = useState(false);
 
-  const displayedRows = reportRows ?? recentTransactions;
+  const baseRows = reportRows ?? recentTransactions;
+  const pendingMapCount = baseRows.filter(
+    (row) => !row.voidedAt && row.mapSyncStatus === "PENDING",
+  ).length;
+  const displayedRows = onlyPendingMap
+    ? baseRows.filter((row) => !row.voidedAt && row.mapSyncStatus === "PENDING")
+    : baseRows;
   const maxTrendUnits = Math.max(1, ...trend7Days.map((d) => d.units));
 
   async function handleFilter() {
@@ -286,15 +293,35 @@ export function RiwayatLpjTab({
           </button>
         </div>
 
-        <label className="inline-flex cursor-pointer items-center gap-2 text-xs font-semibold text-slate-700">
-          <input
-            checked={includeVoided}
-            className="size-4 rounded border-slate-300 text-brand focus:ring-brand"
-            onChange={(e) => setIncludeVoided(e.target.checked)}
-            type="checkbox"
-          />
-          <span>Tampilkan transaksi yang dibatalkan (void)</span>
-        </label>
+        <div className="flex flex-wrap items-center gap-4">
+          <label className="inline-flex cursor-pointer items-center gap-2 text-xs font-semibold text-ink-muted">
+            <input
+              checked={includeVoided}
+              className="size-4 rounded border-line text-brand focus:ring-brand"
+              onChange={(e) => setIncludeVoided(e.target.checked)}
+              type="checkbox"
+            />
+            <span>Tampilkan transaksi yang dibatalkan (void)</span>
+          </label>
+          <label className="inline-flex cursor-pointer items-center gap-2 text-xs font-semibold text-ink-muted">
+            <input
+              checked={onlyPendingMap}
+              className="size-4 rounded border-line text-brand focus:ring-brand"
+              onChange={(e) => setOnlyPendingMap(e.target.checked)}
+              type="checkbox"
+            />
+            <span>Belum Input MAP</span>
+            <span
+              className={`inline-flex min-w-5 items-center justify-center rounded-full px-1.5 py-0.5 text-[10px] font-bold tabular-nums ${
+                pendingMapCount > 0
+                  ? "bg-amber-500 text-white"
+                  : "bg-field text-ink-muted"
+              }`}
+            >
+              {pendingMapCount}
+            </span>
+          </label>
+        </div>
 
         {error ? (
           <div
@@ -358,15 +385,26 @@ export function RiwayatLpjTab({
                             Dibatalkan
                           </span>
                           {row.voidReason ? (
-                            <p className="mt-0.5 max-w-[160px] truncate text-[11px] text-slate-500">
+                            <p className="mt-0.5 max-w-[160px] truncate text-[11px] text-ink-muted">
                               {row.voidReason}
                             </p>
                           ) : null}
                         </div>
                       ) : (
-                        <span className="inline-flex rounded-full bg-emerald-100 px-2 py-0.5 text-[11px] font-bold text-emerald-800">
-                          Selesai
-                        </span>
+                        <div className="flex flex-wrap items-center gap-1.5">
+                          <span className="inline-flex rounded-full bg-emerald-100 px-2 py-0.5 text-[11px] font-bold text-emerald-800">
+                            Selesai
+                          </span>
+                          {row.mapSyncStatus === "SYNCED" ? (
+                            <span className="inline-flex rounded-full bg-brand-soft px-2 py-0.5 text-[11px] font-bold text-brand">
+                              Selesai MAP
+                            </span>
+                          ) : row.mapSyncStatus === "PENDING" ? (
+                            <span className="inline-flex rounded-full bg-amber-100 px-2 py-0.5 text-[11px] font-bold text-amber-900">
+                              Belum MAP
+                            </span>
+                          ) : null}
+                        </div>
                       )}
                     </td>
                     <td className="py-3 text-right">
