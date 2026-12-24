@@ -20,6 +20,7 @@ export const MAX_CREDIT_ADJUSTMENT_ABS = 1_000_000;
 export const IDENTITY_DOCUMENT_PROMPT = `Ekstrak data KTP atau Kartu Keluarga (KK) Indonesia.
 - Jika foto adalah KTP (doc_type="KTP"): WAJIB isi "no_kk": "" dan "family_members": []. Jangan pernah memasukkan pemegang KTP ke family_members.
 - Jika foto adalah Kartu Keluarga (doc_type="KK"): isi "no_kk" 16 digit, dan WAJIB urutkan "family_members" dimulai dari Kepala Keluarga di index 0, diikuti Istri/Suami, lalu Anak; jadikan NIK & Nama Kepala Keluarga sebagai nik & full_name utama.
+- Untuk "address", ekstrak hanya bagian alamat jalan/dusun/blok/nomor rumah secara ringkas (tanpa mengulang provinsi, kabupaten/kota, kecamatan, atau RT/RW).
 Output HANYA JSON valid:
 {
   "doc_type": "KTP" | "KK",
@@ -27,6 +28,7 @@ Output HANYA JSON valid:
   "nik": "16 digit (NIK KTP, atau NIK Kepala Keluarga jika KK)",
   "full_name": "NAMA LENGKAP (Kepala Keluarga jika KK)",
   "rt_rw": "RT xxx / RW xxx",
+  "address": "JL. / DUSUN / BLOK (tanpa provinsi/kab/kec)",
   "family_members": [{"nik": "16 digit", "full_name": "NAMA", "hubungan": "Kepala Keluarga/Istri/Anak"}]
 }`;
 
@@ -147,6 +149,7 @@ export function classifyScannedIdentityDocument(input: {
   rawNoKk: unknown;
   rawFullName: unknown;
   rawRtRw: unknown;
+  rawAddress?: unknown;
   rawFamilyMembers: unknown;
   existingNoKkByNik: ReadonlyMap<string, string | null>;
 }): {
@@ -155,6 +158,7 @@ export function classifyScannedIdentityDocument(input: {
   nik: string;
   fullName: string;
   rtRw: string;
+  address: string;
   familyMembers: ScannedFamilyMember[];
   existingNikStatus?: "new" | "ktp_only" | "valid_kk";
 } {
@@ -192,6 +196,7 @@ export function classifyScannedIdentityDocument(input: {
   const parsedNoKk = cleanDigits(input.rawNoKk).slice(0, 16);
   const parsedFullName = toCleanText(input.rawFullName, 120).toUpperCase();
   const rtRw = toCleanText(input.rawRtRw, 40).toUpperCase();
+  const address = toCleanText(input.rawAddress, 200);
 
   if (docType === "KTP") {
     const firstMember = dedupedMembers[0];
@@ -207,6 +212,7 @@ export function classifyScannedIdentityDocument(input: {
       nik,
       fullName,
       rtRw,
+      address,
       familyMembers: [],
       existingNikStatus: !hasRecord
         ? "new"
@@ -267,6 +273,7 @@ export function classifyScannedIdentityDocument(input: {
     nik: headMember?.nik || parsedNik,
     fullName: headMember?.fullName || parsedFullName,
     rtRw,
+    address,
     familyMembers,
   };
 }

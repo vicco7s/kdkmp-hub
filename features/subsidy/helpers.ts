@@ -20,6 +20,20 @@ const ID_MONTH_NAMES = [
   "Nov",
   "Des",
 ];
+const ID_FULL_MONTH_NAMES = [
+  "Januari",
+  "Februari",
+  "Maret",
+  "April",
+  "Mei",
+  "Juni",
+  "Juli",
+  "Agustus",
+  "September",
+  "Oktober",
+  "November",
+  "Desember",
+];
 
 const ISO_DATE_ONLY_REGEX = /^\d{4}-\d{2}-\d{2}$/;
 
@@ -98,6 +112,112 @@ export function resolveMaxQuota(
   }
   const rtMax = commodity?.rtMaxQuota;
   return typeof rtMax === "number" && rtMax > 0 ? rtMax : fallback;
+}
+
+/** Resolves the configured monthly quota for a beneficiary category, or `null` when unlimited/unset. */
+export function resolveMonthlyQuota(
+  category: BeneficiaryCategory,
+  commodity: { rtMonthlyQuota: number | null; umkmMonthlyQuota: number | null } | null,
+): number | null {
+  if (!commodity) {
+    return null;
+  }
+  const raw =
+    category === "UMKM" ? commodity.umkmMonthlyQuota : commodity.rtMonthlyQuota;
+  return typeof raw === "number" && raw > 0 ? raw : null;
+}
+
+/** Computes remaining batch quota, remaining monthly quota, effective remaining quota, and limiting factor. */
+export function resolveEffectiveQuota(input: {
+  maxBatchQuota: number;
+  usedInBatch: number;
+  maxMonthlyQuota: number | null;
+  usedInMonth: number;
+}): {
+  remainingBatch: number;
+  remainingMonth: number | null;
+  effectiveRemaining: number;
+  limitedBy: "batch" | "month" | "none";
+} {
+  const remainingBatch = Math.max(0, input.maxBatchQuota - input.usedInBatch);
+  const remainingMonth =
+    input.maxMonthlyQuota !== null && input.maxMonthlyQuota > 0
+      ? Math.max(0, input.maxMonthlyQuota - input.usedInMonth)
+      : null;
+  const effectiveRemaining =
+    remainingMonth === null
+      ? remainingBatch
+      : Math.min(remainingBatch, remainingMonth);
+
+  let limitedBy: "batch" | "month" | "none";
+  if (
+    remainingMonth !== null &&
+    ((remainingBatch === 0 && remainingMonth === 0) ||
+      remainingMonth < remainingBatch)
+  ) {
+    limitedBy = "month";
+  } else if (remainingMonth === null || remainingBatch < remainingMonth) {
+    limitedBy = "batch";
+  } else {
+    limitedBy = "none";
+  }
+
+  return {
+    remainingBatch,
+    remainingMonth,
+    effectiveRemaining,
+    limitedBy,
+  };
+}
+
+function padRtRwDigits(raw: string): string {
+  return raw ? raw.padStart(3, "0") : "";
+}
+
+/** Splits an Indonesian RT/RW string (e.g. `"RT 003 / RW 002"`, `"003/002"`, `"RT 3 RW 2"`) into zero-padded 3-digit parts. */
+export function parseRtRwParts(
+  rtRw: string | null | undefined,
+): { rt: string; rw: string } {
+  if (typeof rtRw !== "string") {
+    return { rt: "", rw: "" };
+  }
+  const trimmed = rtRw.trim();
+  if (!trimmed) {
+    return { rt: "", rw: "" };
+  }
+
+  const rtMatch = trimmed.match(/\bRT[\s.:-]*(\d+)/i);
+  const rwMatch = trimmed.match(/\bRW[\s.:-]*(\d+)/i);
+  if (rtMatch || rwMatch) {
+    return {
+      rt: padRtRwDigits(rtMatch?.[1] ?? ""),
+      rw: padRtRwDigits(rwMatch?.[1] ?? ""),
+    };
+  }
+
+  const numericGroups = trimmed.match(/\d+/g) ?? [];
+  return {
+    rt: padRtRwDigits(numericGroups[0] ?? ""),
+    rw: padRtRwDigits(numericGroups[1] ?? ""),
+  };
+}
+
+/** Collapses repeated whitespace, trims, and caps beneficiary street/dusun address at 200 chars. */
+export function sanitizeBeneficiaryAddress(
+  raw: string | null | undefined,
+): string {
+  if (typeof raw !== "string") {
+    return "";
+  }
+  return raw.replace(/\s+/g, " ").trim().slice(0, 200).trim();
+}
+
+/** Collapses repeated whitespace, trims, and caps beneficiary NIB at 40 chars. */
+export function sanitizeBeneficiaryNib(raw: string | null | undefined): string {
+  if (typeof raw !== "string") {
+    return "";
+  }
+  return raw.replace(/\s+/g, " ").trim().slice(0, 40).trim();
 }
 
 /** Normalizes a commodity code to uppercase alphanumeric + underscore (max 40 chars). */
@@ -220,6 +340,26 @@ export function buildDateRangeBoundsIso(
   }
 
   return { startIso, endIso };
+}
+
+/** Computes UTC ISO bounds `[monthStartIso, monthEndIso)` and Indonesian label for the current calendar month in `tz`. */
+export function buildMonthRangeBoundsIso(
+  tz: KoperasiTimezone,
+  now: Date = new Date(),
+): { monthStartIso: string; monthEndIso: string; monthLabel: string } {
+  const offsetMs = getTimezoneOffsetHours(tz) * 60 * 60 * 1000;
+  const localNow = new Date(now.getTime() + offsetMs);
+  const year = localNow.getUTCFullYear();
+  const monthIndex = localNow.getUTCMonth();
+
+  const monthStartMs = Date.UTC(year, monthIndex, 1, 0, 0, 0, 0) - offsetMs;
+  const monthEndMs = Date.UTC(year, monthIndex + 1, 1, 0, 0, 0, 0) - offsetMs;
+
+  return {
+    monthStartIso: new Date(monthStartMs).toISOString(),
+    monthEndIso: new Date(monthEndMs).toISOString(),
+    monthLabel: `${ID_FULL_MONTH_NAMES[monthIndex] ?? ""} ${year}`,
+  };
 }
 
 /**

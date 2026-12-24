@@ -6,6 +6,7 @@ import {
   checkVisionScanCooldown,
   classifyScannedIdentityDocument,
   extractJsonObject,
+  IDENTITY_DOCUMENT_PROMPT,
   isValidBase64ImageDataUrl,
   touchVisionScanCooldown,
   validateCreditAdjustmentSign,
@@ -80,11 +81,13 @@ describe("classifyScannedIdentityDocument", () => {
       rawNoKk: "6305048888777766",
       rawFullName: "budi santoso",
       rawRtRw: "rt 001 / rw 002",
+      rawAddress: "  JL.   RAYA DESA  NO. 5  ",
       rawFamilyMembers: [{ nik: "6305040000000001", full_name: "BUDI", hubungan: "Kepala" }],
       existingNoKkByNik: existing,
     });
     assert.equal(resNew.docType, "KTP");
     assert.equal(resNew.noKk, "");
+    assert.equal(resNew.address, "JL. RAYA DESA NO. 5");
     assert.deepEqual(resNew.familyMembers, []);
     assert.equal(resNew.existingNikStatus, "new");
 
@@ -126,6 +129,7 @@ describe("classifyScannedIdentityDocument", () => {
       rawNoKk: "6305049999888877",
       rawFullName: "KEPALA",
       rawRtRw: "RT 001 / RW 002",
+      rawAddress: "DUSUN  MAKMUR   BLOK  B",
       rawFamilyMembers: [
         { nik: "6305040000000004", full_name: "ANAK LAIN", hubungan: "Anak" },
         { nik: "6305040000000002", full_name: "ISTRI", hubungan: "Istri" },
@@ -136,6 +140,7 @@ describe("classifyScannedIdentityDocument", () => {
     });
 
     assert.equal(res.docType, "KK");
+    assert.equal(res.address, "DUSUN MAKMUR BLOK B");
     assert.equal(res.familyMembers.length, 4);
     assert.equal(res.familyMembers[0]?.hubungan, "Kepala Keluarga");
     assert.equal(res.familyMembers[0]?.kkStatus, "new");
@@ -176,6 +181,7 @@ describe("buildVisionOpenRouterRequestBody & cooldown", () => {
     assert.equal(kkBody.max_tokens, 1500);
     assert.equal(kkBody.messages[0]?.content[1]?.image_url?.detail, "high");
     assert.ok(Array.isArray(kkBody.models) && kkBody.models.length >= 2);
+    assert.ok(IDENTITY_DOCUMENT_PROMPT.includes('"address"'));
   });
 
   it("enforces cooldown window cleanly", () => {

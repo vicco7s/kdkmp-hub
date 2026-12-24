@@ -3,14 +3,20 @@ import { describe, it } from "node:test";
 import {
   buildDateRangeBoundsIso,
   buildLpjCsvContent,
+  buildMonthRangeBoundsIso,
   buildSevenDaySlots,
   buildTempNoKk,
   formatRupiah,
   getTimezoneOffsetHours,
   isValidNoKk,
   normalizeCommodityCode,
+  parseRtRwParts,
+  resolveEffectiveQuota,
   resolveMaxQuota,
+  resolveMonthlyQuota,
   resolveNoKkForSingleUpsert,
+  sanitizeBeneficiaryAddress,
+  sanitizeBeneficiaryNib,
   sanitizeCsvCell,
   toTimezoneDateKey,
   validateBeneficiaryInput,
@@ -179,6 +185,9 @@ describe("CSV sanitization & LPJ export", () => {
       unitPrice: 18500,
       totalPrice: 18500,
       operatorEmail: "petugas@kdkmp.id",
+      mapSyncStatus: "PENDING",
+      mapSyncedAt: null,
+      mapSyncedByEmail: null,
       voidedAt: null,
       voidedByEmail: null,
       voidReason: null,
@@ -237,5 +246,140 @@ describe("beneficiary & family validation", () => {
       }).ok,
       true,
     );
+  });
+});
+
+describe("parseRtRwParts", () => {
+  it("parses standard and messy Indonesian RT/RW formats into 3-digit parts", () => {
+    assert.deepEqual(parseRtRwParts("RT 003 / RW 002"), { rt: "003", rw: "002" });
+    assert.deepEqual(parseRtRwParts("003/002"), { rt: "003", rw: "002" });
+    assert.deepEqual(parseRtRwParts("RT 3 RW 2"), { rt: "003", rw: "002" });
+    assert.deepEqual(parseRtRwParts("RT.01/RW.05"), { rt: "001", rw: "005" });
+    assert.deepEqual(parseRtRwParts("03"), { rt: "003", rw: "" });
+    assert.deepEqual(parseRtRwParts(""), { rt: "", rw: "" });
+    assert.deepEqual(parseRtRwParts(null), { rt: "", rw: "" });
+  });
+});
+
+describe("buildMonthRangeBoundsIso", () => {
+  it("computes cross-midnight month boundaries accurately across WIB, WITA, and WIT", () => {
+    const sample = new Date("2026-01-31T16:30:00.000Z");
+
+    const wib = buildMonthRangeBoundsIso("Asia/Jakarta", sample);
+    assert.equal(wib.monthStartIso, "2025-12-31T17:00:00.000Z");
+    assert.equal(wib.monthEndIso, "2026-01-31T17:00:00.000Z");
+    assert.equal(wib.monthLabel, "Januari 2026");
+
+    const wita = buildMonthRangeBoundsIso("Asia/Makassar", sample);
+    assert.equal(wita.monthStartIso, "2026-01-31T16:00:00.000Z");
+    assert.equal(wita.monthEndIso, "2026-02-28T16:00:00.000Z");
+    assert.equal(wita.monthLabel, "Februari 2026");
+
+    const wit = buildMonthRangeBoundsIso("Asia/Jayapura", sample);
+    assert.equal(wit.monthStartIso, "2026-01-31T15:00:00.000Z");
+    assert.equal(wit.monthEndIso, "2026-02-28T15:00:00.000Z");
+    assert.equal(wit.monthLabel, "Februari 2026");
+  });
+
+  it("handles leap year February and year rollover accurately", () => {
+    const leapFeb = buildMonthRangeBoundsIso(
+      "Asia/Jakarta",
+      new Date("2028-02-15T05:00:00.000Z"),
+    );
+    assert.equal(leapFeb.monthStartIso, "2028-01-31T17:00:00.000Z");
+    assert.equal(leapFeb.monthEndIso, "2028-02-29T17:00:00.000Z");
+    assert.equal(leapFeb.monthLabel, "Februari 2028");
+
+    const decRollover = buildMonthRangeBoundsIso(
+      "Asia/Makassar",
+      new Date("2026-12-20T05:00:00.000Z"),
+    );
+    assert.equal(decRollover.monthStartIso, "2026-11-30T16:00:00.000Z");
+    assert.equal(decRollover.monthEndIso, "2026-12-31T16:00:00.000Z");
+    assert.equal(decRollover.monthLabel, "Desember 2026");
+  });
+});
+
+describe("resolveMonthlyQuota & resolveEffectiveQuota", () => {
+  it("resolves monthly quota by category and returns null when commodity or quota is unset", () => {
+    assert.equal(
+      resolveMonthlyQuota("RUMAH_TANGGA", { rtMonthlyQuota: 4, umkmMonthlyQuota: 12 }),
+      4,
+    );
+    assert.equal(
+      resolveMonthlyQuota("UMKM", { rtMonthlyQuota: 4, umkmMonthlyQuota: 12 }),
+      12,
+    );
+    assert.equal(resolveMonthlyQuota("RUMAH_TANGGA", null), null);
+    assert.equal(
+      resolveMonthlyQuota("RUMAH_TANGGA", { rtMonthlyQuota: 0, umkmMonthlyQuota: 10 }),
+      null,
+    );
+    assert.equal(
+      resolveMonthlyQuota("UMKM", { rtMonthlyQuota: 4, umkmMonthlyQuota: null }),
+      null,
+    );
+  });
+
+  it("computes effective remaining quota and limiting factor across batch and month", () => {
+    assert.deepEqual(
+      resolveEffectiveQuota({
+        maxBatchQuota: 2,
+        usedInBatch: 0,
+        maxMonthlyQuota: 4,
+        usedInMonth: 3,
+      }),
+      {
+        remainingBatch: 2,
+        remainingMonth: 1,
+        effectiveRemaining: 1,
+        limitedBy: "month",
+      },
+    );
+
+    assert.deepEqual(
+      resolveEffectiveQuota({
+        maxBatchQuota: 1,
+        usedInBatch: 0,
+        maxMonthlyQuota: 4,
+        usedInMonth: 1,
+      }),
+      {
+        remainingBatch: 1,
+        remainingMonth: 3,
+        effectiveRemaining: 1,
+        limitedBy: "batch",
+      },
+    );
+
+    assert.deepEqual(
+      resolveEffectiveQuota({
+        maxBatchQuota: 2,
+        usedInBatch: 0,
+        maxMonthlyQuota: null,
+        usedInMonth: 10,
+      }),
+      {
+        remainingBatch: 2,
+        remainingMonth: null,
+        effectiveRemaining: 2,
+        limitedBy: "batch",
+      },
+    );
+  });
+});
+
+describe("sanitizeBeneficiaryAddress & sanitizeBeneficiaryNib", () => {
+  it("collapses whitespace, trims, and caps length for address and NIB", () => {
+    assert.equal(
+      sanitizeBeneficiaryAddress("  JL.   MERDEKA   NO. 10  "),
+      "JL. MERDEKA NO. 10",
+    );
+    assert.equal(sanitizeBeneficiaryAddress(null), "");
+    assert.equal(sanitizeBeneficiaryAddress("A".repeat(250)).length, 200);
+
+    assert.equal(sanitizeBeneficiaryNib("  9120001234567  "), "9120001234567");
+    assert.equal(sanitizeBeneficiaryNib(undefined), "");
+    assert.equal(sanitizeBeneficiaryNib("9".repeat(60)).length, 40);
   });
 });
