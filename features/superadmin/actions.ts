@@ -75,6 +75,12 @@ type NeonAuthAdminClient = {
     data: { success?: boolean } | null;
     error: NeonAuthErrorLike | null;
   }>;
+  removeUser: (args: {
+    userId: string;
+  }) => Promise<{
+    data: { success?: boolean } | null;
+    error: NeonAuthErrorLike | null;
+  }>;
 };
 
 // @neon/auth@0.9.0 mounts API_ENDPOINTS.admin at runtime in createAuthServer,
@@ -1853,34 +1859,75 @@ export async function rejectPendingUserAction(
       };
     }
 
-    await db
-      .update(userProfiles)
-      .set({ isActive: false, updatedAt: new Date() })
-      .where(eq(userProfiles.userId, userId));
+    const [existingInvite] = await db
+      .select({ id: koperasiInvites.id })
+      .from(koperasiInvites)
+      .where(eq(koperasiInvites.invitedByUserId, userId))
+      .limit(1);
 
+    if (existingInvite) {
+      return {
+        success: false,
+        message:
+          "Akun ini memiliki riwayat undangan tim dan tidak dapat dihapus permanen.",
+        data: null,
+      };
+    }
+
+    // 1. Delete from Neon Auth first so the user cannot sign in again and recreate user_profiles.
     try {
       const adminClient = getAuthAdmin();
-      await adminClient.banUser({
-        userId,
-        banReason: "Pendaftaran ditolak Superadmin",
-      });
-      await adminClient.revokeUserSessions({ userId });
+      const { error: removeError } = await adminClient.removeUser({ userId });
+      if (removeError) {
+        const code = getErrorCode(removeError).toUpperCase();
+        const status = getErrorStatus(removeError);
+        const msg = getErrorMessageLower(removeError);
+        const isNotFound =
+          status === 404 ||
+          code.includes("NOT_FOUND") ||
+          msg.includes("not found");
+
+        if (!isNotFound) {
+          return {
+            success: false,
+            message: mapAuthAdminError(
+              removeError,
+              "Gagal menghapus akun dari layanan autentikasi. Coba beberapa saat lagi.",
+            ),
+            data: null,
+          };
+        }
+      }
     } catch {
-      // Postgres isActive=false remains authoritative even if auth admin API fails.
+      return {
+        success: false,
+        message: NETWORK_AUTH_ERROR_MESSAGE,
+        data: null,
+      };
     }
+
+    // 2. Delete from public.user_profiles.
+    await db
+      .delete(userProfiles)
+      .where(
+        and(
+          eq(userProfiles.userId, userId),
+          eq(userProfiles.globalRole, "USER"),
+        ),
+      );
 
     revalidatePath("/superadmin/pengguna");
     revalidatePath("/superadmin");
 
     return {
       success: true,
-      message: `Pendaftaran ${target.fullName.trim() || target.email} ditolak & diblokir.`,
+      message: `Akun ${target.fullName.trim() || target.email} berhasil ditolak dan dihapus permanen dari database.`,
       data: { userId },
     };
   } catch {
     return {
       success: false,
-      message: "Gagal menolak pendaftaran pengguna. Coba lagi.",
+      message: "Gagal menghapus akun pengguna. Coba lagi.",
       data: null,
     };
   }

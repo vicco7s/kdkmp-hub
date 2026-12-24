@@ -16,6 +16,7 @@ import {
   Loader2,
   Search,
   ShieldCheck,
+  Trash2,
   UserCheck,
   UserPlus,
   Users,
@@ -749,9 +750,9 @@ export function UserManagerPanel({
                               className="h-4 w-4 animate-spin"
                             />
                           ) : (
-                            <Ban aria-hidden="true" className="h-4 w-4" />
+                            <Trash2 aria-hidden="true" className="h-4 w-4" />
                           )}
-                          <span>Tolak &amp; Blokir</span>
+                          <span>Tolak &amp; Hapus</span>
                         </button>
                       </div>
                     </div>
@@ -780,6 +781,7 @@ export function UserManagerPanel({
                 <div className="mt-3 space-y-2.5">
                   {rejectedPendingUsers.map((user) => {
                     const displayName = user.fullName.trim() || "(Tanpa Nama)";
+                    const isDeleting = busyId === `reject:${user.userId}`;
                     return (
                       <div
                         key={user.userId}
@@ -804,21 +806,47 @@ export function UserManagerPanel({
                           </p>
                         </div>
 
-                        <button
-                          type="button"
-                          onClick={() =>
-                            openBanModal({
-                              userId: user.userId,
-                              fullName: displayName,
-                              email: user.email,
-                              nextIsActive: true,
-                            })
-                          }
-                          className="inline-flex h-10 shrink-0 items-center justify-center gap-1.5 rounded-full bg-brand-soft px-4 text-xs font-semibold text-brand transition-colors hover:bg-brand-soft-hover"
-                        >
-                          <ShieldCheck aria-hidden="true" className="h-3.5 w-3.5" />
-                          <span>Buka Blokir</span>
-                        </button>
+                        <div className="flex shrink-0 flex-wrap items-center gap-2">
+                          <button
+                            type="button"
+                            disabled={isDeleting}
+                            onClick={() =>
+                              openBanModal({
+                                userId: user.userId,
+                                fullName: displayName,
+                                email: user.email,
+                                nextIsActive: true,
+                              })
+                            }
+                            className="inline-flex h-10 shrink-0 items-center justify-center gap-1.5 rounded-full bg-brand-soft px-4 text-xs font-semibold text-brand transition-colors hover:bg-brand-soft-hover disabled:opacity-50"
+                          >
+                            <ShieldCheck
+                              aria-hidden="true"
+                              className="h-3.5 w-3.5"
+                            />
+                            <span>Buka Blokir</span>
+                          </button>
+
+                          <button
+                            type="button"
+                            disabled={isDeleting}
+                            onClick={() => handleRejectPending(user)}
+                            className="inline-flex h-10 shrink-0 items-center justify-center gap-1.5 rounded-full bg-red-100 px-4 text-xs font-semibold text-red-800 transition-colors hover:bg-red-200 disabled:opacity-50"
+                          >
+                            {isDeleting ? (
+                              <Loader2
+                                aria-hidden="true"
+                                className="h-3.5 w-3.5 animate-spin"
+                              />
+                            ) : (
+                              <Trash2
+                                aria-hidden="true"
+                                className="h-3.5 w-3.5"
+                              />
+                            )}
+                            <span>Hapus Permanen</span>
+                          </button>
+                        </div>
                       </div>
                     );
                   })}
