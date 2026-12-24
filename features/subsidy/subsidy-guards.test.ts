@@ -1,6 +1,9 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
-import { evaluateMapAndKkGate } from "./helpers.ts";
+import {
+  evaluateDuplicateKkConflict,
+  evaluateMapAndKkGate,
+} from "./helpers.ts";
 
 describe("evaluateMapAndKkGate", () => {
   it("blocks when requireOfficialKk is true and beneficiary lacks valid 16-digit KK", () => {
@@ -142,6 +145,76 @@ describe("evaluateMapAndKkGate", () => {
         mapSyncStatus: "NOT_REQUIRED",
         shouldMarkRegisteredMap: false,
       },
+    );
+  });
+});
+
+describe("evaluateDuplicateKkConflict", () => {
+  it("allows editing own row with the same official 16-digit no_kk", () => {
+    const result = evaluateDuplicateKkConflict({
+      incomingNoKk: "3201010101010001",
+      existingMembers: [{ id: "b1", fullName: "BUDI" }],
+      selfId: "b1",
+      confirmJoinExistingKk: false,
+    });
+
+    assert.deepEqual(result, { ok: true });
+  });
+
+  it("blocks moving to another family's official 16-digit no_kk without confirmation", () => {
+    const result = evaluateDuplicateKkConflict({
+      incomingNoKk: "3201010101010002",
+      existingMembers: [{ id: "b2", fullName: "SITI" }],
+      selfId: "b1",
+      confirmJoinExistingKk: false,
+    });
+
+    assert.equal(result.ok, false);
+    if (!result.ok) {
+      assert.equal(result.code, "DUPLICATE_KK_CONFIRM_REQUIRED");
+      assert.deepEqual(result.existingMembers, ["SITI"]);
+      assert.match(result.message, /SITI/);
+    }
+  });
+
+  it("allows moving to another family's official 16-digit no_kk when confirmJoinExistingKk is true", () => {
+    const result = evaluateDuplicateKkConflict({
+      incomingNoKk: "3201010101010002",
+      existingMembers: [{ id: "b2", fullName: "SITI" }],
+      selfId: "b1",
+      confirmJoinExistingKk: true,
+    });
+
+    assert.deepEqual(result, { ok: true });
+  });
+
+  it("allows placeholder 00000* and non-official KK numbers without false warning", () => {
+    assert.deepEqual(
+      evaluateDuplicateKkConflict({
+        incomingNoKk: "0000012345678901",
+        existingMembers: [{ id: "b2", fullName: "SITI" }],
+        selfId: "b1",
+        confirmJoinExistingKk: false,
+      }),
+      { ok: true },
+    );
+
+    assert.deepEqual(
+      evaluateDuplicateKkConflict({
+        incomingNoKk: "TEMP-12345",
+        existingMembers: [{ id: "b2", fullName: "SITI" }],
+        confirmJoinExistingKk: false,
+      }),
+      { ok: true },
+    );
+
+    assert.deepEqual(
+      evaluateDuplicateKkConflict({
+        incomingNoKk: "",
+        existingMembers: [{ id: "b2", fullName: "SITI" }],
+        confirmJoinExistingKk: false,
+      }),
+      { ok: true },
     );
   });
 });

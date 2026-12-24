@@ -22,6 +22,7 @@ import type {
   ActiveBatchItem,
   BatchSummaryOption,
   CommodityItem,
+  PendingMapTransactionItem,
   PublicBatchCard,
   SubsidyTransactionItem,
   SubsidyTrendDay,
@@ -43,8 +44,13 @@ export async function loadSubsidyWorkspaceData(
     new Date(),
   );
 
-  const [commodityRows, batchRows, activeBeneficiaryRows, recentTxRows] =
-    await Promise.all([
+  const [
+    commodityRows,
+    batchRows,
+    activeBeneficiaryRows,
+    recentTxRows,
+    pendingMapRows,
+  ] = await Promise.all([
       db
         .select({
           id: commodities.id,
@@ -54,6 +60,10 @@ export async function loadSubsidyWorkspaceData(
           defaultPrice: commodities.defaultPrice,
           rtMaxQuota: commodities.rtMaxQuota,
           umkmMaxQuota: commodities.umkmMaxQuota,
+          rtMonthlyQuota: commodities.rtMonthlyQuota,
+          umkmMonthlyQuota: commodities.umkmMonthlyQuota,
+          requireOfficialKk: commodities.requireOfficialKk,
+          enableMapCompanion: commodities.enableMapCompanion,
           isActive: commodities.isActive,
         })
         .from(commodities)
@@ -76,6 +86,10 @@ export async function loadSubsidyWorkspaceData(
           unit: commodities.unit,
           rtMaxQuota: commodities.rtMaxQuota,
           umkmMaxQuota: commodities.umkmMaxQuota,
+          rtMonthlyQuota: commodities.rtMonthlyQuota,
+          umkmMonthlyQuota: commodities.umkmMonthlyQuota,
+          requireOfficialKk: commodities.requireOfficialKk,
+          enableMapCompanion: commodities.enableMapCompanion,
         })
         .from(stockBatches)
         .innerJoin(
@@ -118,6 +132,9 @@ export async function loadSubsidyWorkspaceData(
           unitPrice: subsidyTransactions.unitPrice,
           totalPrice: subsidyTransactions.totalPrice,
           operatorEmail: subsidyTransactions.operatorEmail,
+          mapSyncStatus: subsidyTransactions.mapSyncStatus,
+          mapSyncedAt: subsidyTransactions.mapSyncedAt,
+          mapSyncedByEmail: subsidyTransactions.mapSyncedByEmail,
           voidedAt: subsidyTransactions.voidedAt,
           voidedByEmail: subsidyTransactions.voidedByEmail,
           voidReason: subsidyTransactions.voidReason,
@@ -154,6 +171,47 @@ export async function loadSubsidyWorkspaceData(
           ),
         )
         .orderBy(desc(subsidyTransactions.createdAt)),
+      db
+        .select({
+          id: subsidyTransactions.id,
+          beneficiaryId: subsidyTransactions.beneficiaryId,
+          fullName: beneficiaries.fullName,
+          nik: beneficiaries.nik,
+          commodityName: commodities.name,
+          unit: commodities.unit,
+          quantity: subsidyTransactions.quantity,
+          createdAt: subsidyTransactions.createdAt,
+        })
+        .from(subsidyTransactions)
+        .innerJoin(
+          beneficiaries,
+          and(
+            eq(subsidyTransactions.beneficiaryId, beneficiaries.id),
+            eq(beneficiaries.koperasiId, koperasiId),
+          ),
+        )
+        .innerJoin(
+          stockBatches,
+          and(
+            eq(subsidyTransactions.batchId, stockBatches.id),
+            eq(stockBatches.koperasiId, koperasiId),
+          ),
+        )
+        .innerJoin(
+          commodities,
+          and(
+            eq(stockBatches.commodityId, commodities.id),
+            eq(commodities.koperasiId, koperasiId),
+          ),
+        )
+        .where(
+          and(
+            eq(subsidyTransactions.koperasiId, koperasiId),
+            eq(subsidyTransactions.mapSyncStatus, "PENDING"),
+            isNull(subsidyTransactions.voidedAt),
+          ),
+        )
+        .orderBy(desc(subsidyTransactions.createdAt)),
     ]);
 
   const openCommodityIds = new Set(
@@ -181,6 +239,10 @@ export async function loadSubsidyWorkspaceData(
       quotaMode: row.quotaMode,
       rtMaxQuota: row.rtMaxQuota,
       umkmMaxQuota: row.umkmMaxQuota,
+      rtMonthlyQuota: row.rtMonthlyQuota,
+      umkmMonthlyQuota: row.umkmMonthlyQuota,
+      requireOfficialKk: row.requireOfficialKk,
+      enableMapCompanion: row.enableMapCompanion,
       openedByEmail: row.openedByEmail,
       createdAt: row.createdAt.toISOString(),
     }));
@@ -241,11 +303,27 @@ export async function loadSubsidyWorkspaceData(
       unitPrice: row.unitPrice,
       totalPrice: row.totalPrice,
       operatorEmail: row.operatorEmail,
+      mapSyncStatus: row.mapSyncStatus,
+      mapSyncedAt: row.mapSyncedAt ? row.mapSyncedAt.toISOString() : null,
+      mapSyncedByEmail: row.mapSyncedByEmail,
       voidedAt: row.voidedAt ? row.voidedAt.toISOString() : null,
       voidedByEmail: row.voidedByEmail,
       voidReason: row.voidReason,
       createdAt: row.createdAt.toISOString(),
     }));
+
+  const pendingMapTransactions: PendingMapTransactionItem[] = pendingMapRows.map(
+    (row) => ({
+      id: row.id,
+      beneficiaryId: row.beneficiaryId,
+      fullName: row.fullName,
+      nik: row.nik,
+      commodityName: row.commodityName,
+      unit: row.unit,
+      quantity: row.quantity,
+      createdAt: row.createdAt.toISOString(),
+    }),
+  );
 
   return {
     commodities: commodityItems,
@@ -259,6 +337,7 @@ export async function loadSubsidyWorkspaceData(
     },
     trend7Days: slots.map((slot) => slotMap.get(slot.dateKey) ?? slot),
     recentTransactions,
+    pendingMapTransactions,
   };
 }
 

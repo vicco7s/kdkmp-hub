@@ -284,6 +284,7 @@ export async function scanIdentityDocumentAction(
     rawNoKk: parsed.no_kk,
     rawFullName: parsed.full_name,
     rawRtRw: parsed.rt_rw,
+    rawAddress: parsed.address,
     rawFamilyMembers: parsed.family_members,
     existingNoKkByNik,
   });

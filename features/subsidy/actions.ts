@@ -12,7 +12,9 @@ import {
   inArray,
   isNull,
   like,
+  lt,
   lte,
+  ne,
   or,
   sql,
 } from "drizzle-orm";
@@ -36,11 +38,17 @@ import { extractClientIp, maskNikForPublic } from "@/lib/security/helpers";
 import { consumeRateLimit } from "@/lib/security/rate-limit";
 import {
   buildDateRangeBoundsIso,
+  buildMonthRangeBoundsIso,
   buildTempNoKk,
+  evaluateDuplicateKkConflict,
   isValidNoKk,
   normalizeCommodityCode,
+  resolveEffectiveQuota,
   resolveMaxQuota,
+  resolveMonthlyQuota,
   resolveNoKkForSingleUpsert,
+  sanitizeBeneficiaryAddress,
+  sanitizeBeneficiaryNib,
   validateBeneficiaryInput,
   validateFamilyBulkInput,
 } from "./helpers";
@@ -50,12 +58,21 @@ import type {
   BeneficiaryFilterMode,
   CommodityItem,
   ManagedBeneficiaryItem,
+  MapSyncStatus,
   PublicCommodityQuota,
   PublicQuotaFound,
   QuotaMode,
   SubsidyTransactionItem,
   TransactionsReportData,
 } from "./types";
+
+export type DuplicateKkConfirmError = {
+  success: false;
+  message: string;
+  data: null;
+  code: "DUPLICATE_KK_CONFIRM_REQUIRED";
+  existingMembers: string[];
+};
 
 const PUBLIC_QUOTA_MINUTE_WINDOW_MS = 60_000;
 const PUBLIC_QUOTA_MINUTE_MAX = 8;
@@ -73,6 +90,25 @@ function failFromGuard(response: ActionResult<null>): {
 function getFormString(formData: FormData, key: string): string {
   const val = formData.get(key);
   return typeof val === "string" ? val.trim() : "";
+}
+
+function getFormBoolean(formData: FormData, key: string): boolean {
+  const val = getFormString(formData, key).toLowerCase();
+  return val === "true" || val === "1" || val === "on";
+}
+
+function parseOptionalMonthlyQuota(
+  raw: string,
+): { ok: true; value: number | null } | { ok: false } {
+  const trimmed = raw.trim();
+  if (!trimmed) {
+    return { ok: true, value: null };
+  }
+  const num = Number(trimmed);
+  if (!Number.isSafeInteger(num) || num <= 0) {
+    return { ok: false };
+  }
+  return { ok: true, value: num };
 }
 
 function getPgErrorCode(err: unknown): string | null {
@@ -143,6 +179,9 @@ export async function searchBeneficiariesForCashierAction(
       noKk: beneficiaries.noKk,
       fullName: beneficiaries.fullName,
       rtRw: beneficiaries.rtRw,
+      address: beneficiaries.address,
+      nib: beneficiaries.nib,
+      isRegisteredMap: beneficiaries.isRegisteredMap,
       category: beneficiaries.category,
       weeklyQuota: beneficiaries.weeklyQuota,
     })
@@ -176,11 +215,16 @@ export async function searchBeneficiariesForCashierAction(
   const [activeBatch] = await db
     .select({
       id: stockBatches.id,
+      commodityId: stockBatches.commodityId,
       price: stockBatches.price,
       quotaMode: stockBatches.quotaMode,
       unit: commodities.unit,
       rtMaxQuota: commodities.rtMaxQuota,
       umkmMaxQuota: commodities.umkmMaxQuota,
+      rtMonthlyQuota: commodities.rtMonthlyQuota,
+      umkmMonthlyQuota: commodities.umkmMonthlyQuota,
+      requireOfficialKk: commodities.requireOfficialKk,
+      enableMapCompanion: commodities.enableMapCompanion,
     })
     .from(stockBatches)
     .innerJoin(
@@ -207,12 +251,22 @@ export async function searchBeneficiariesForCashierAction(
           nikLastFour: b.nik.slice(-4),
           fullName: b.fullName,
           rtRw: b.rtRw,
+          address: b.address,
+          nib: b.nib,
+          isRegisteredMap: b.isRegisteredMap,
           category: b.category,
           hasValidKk,
           quotaMode: "per_kk",
           maxQuota: b.weeklyQuota,
           usedQuota: 0,
           remainingQuota: 0,
+          maxMonthlyQuota: null,
+          usedInMonth: 0,
+          remainingMonth: null,
+          limitedBy: "none",
+          enableMapCompanion: false,
+          requireOfficialKk: false,
+          requiresOfficialKkBlocked: false,
           unit: "Unit",
           batchPrice: 0,
           quotaLockMessage: "Belum ada batch stok aktif yang dibuka.",
@@ -225,34 +279,105 @@ export async function searchBeneficiariesForCashierAction(
     rtMaxQuota: activeBatch.rtMaxQuota,
     umkmMaxQuota: activeBatch.umkmMaxQuota,
   };
+  const commMonthlyBounds = {
+    rtMonthlyQuota: activeBatch.rtMonthlyQuota,
+    umkmMonthlyQuota: activeBatch.umkmMonthlyQuota,
+  };
+  const hasAnyMonthlyQuota =
+    (activeBatch.rtMonthlyQuota !== null && activeBatch.rtMonthlyQuota > 0) ||
+    (activeBatch.umkmMonthlyQuota !== null && activeBatch.umkmMonthlyQuota > 0);
+  const monthBounds = hasAnyMonthlyQuota
+    ? buildMonthRangeBoundsIso(access.ctx.koperasi.timezone)
+    : null;
 
   if (activeBatch.quotaMode === "per_ktp") {
     const ids = matched.map((b) => b.id);
-    const usageRows = await db
-      .select({
-        beneficiaryId: subsidyTransactions.beneficiaryId,
-        used: sql<number>`COALESCE(SUM(${subsidyTransactions.quantity}), 0)::integer`,
-      })
-      .from(subsidyTransactions)
-      .where(
-        and(
-          eq(subsidyTransactions.koperasiId, koperasiId),
-          eq(subsidyTransactions.batchId, activeBatch.id),
-          inArray(subsidyTransactions.beneficiaryId, ids),
-          isNull(subsidyTransactions.voidedAt),
-        ),
-      )
-      .groupBy(subsidyTransactions.beneficiaryId);
+    const [usageRows, monthUsageRows] = await Promise.all([
+      db
+        .select({
+          beneficiaryId: subsidyTransactions.beneficiaryId,
+          used: sql<number>`COALESCE(SUM(${subsidyTransactions.quantity}), 0)::integer`,
+        })
+        .from(subsidyTransactions)
+        .where(
+          and(
+            eq(subsidyTransactions.koperasiId, koperasiId),
+            eq(subsidyTransactions.batchId, activeBatch.id),
+            inArray(subsidyTransactions.beneficiaryId, ids),
+            isNull(subsidyTransactions.voidedAt),
+          ),
+        )
+        .groupBy(subsidyTransactions.beneficiaryId),
+      monthBounds
+        ? db
+            .select({
+              beneficiaryId: subsidyTransactions.beneficiaryId,
+              used: sql<number>`COALESCE(SUM(${subsidyTransactions.quantity}), 0)::integer`,
+            })
+            .from(subsidyTransactions)
+            .innerJoin(
+              stockBatches,
+              and(
+                eq(stockBatches.id, subsidyTransactions.batchId),
+                eq(stockBatches.koperasiId, koperasiId),
+              ),
+            )
+            .where(
+              and(
+                eq(subsidyTransactions.koperasiId, koperasiId),
+                eq(stockBatches.commodityId, activeBatch.commodityId),
+                inArray(subsidyTransactions.beneficiaryId, ids),
+                gte(
+                  subsidyTransactions.createdAt,
+                  new Date(monthBounds.monthStartIso),
+                ),
+                lt(
+                  subsidyTransactions.createdAt,
+                  new Date(monthBounds.monthEndIso),
+                ),
+                isNull(subsidyTransactions.voidedAt),
+              ),
+            )
+            .groupBy(subsidyTransactions.beneficiaryId)
+        : Promise.resolve([]),
+    ]);
 
     const usedMap = new Map(
       usageRows.map((row) => [row.beneficiaryId, Number(row.used)]),
     );
+    const usedMonthMap = new Map(
+      monthUsageRows.map((row) => [row.beneficiaryId, Number(row.used)]),
+    );
 
     const results: AdminBeneficiarySearchItem[] = matched.map((b) => {
       const hasValidKk = isValidNoKk(b.noKk);
+      const requiresOfficialKkBlocked = activeBatch.requireOfficialKk && !hasValidKk;
       const maxQuota = resolveMaxQuota(b.category, commBounds, b.weeklyQuota);
       const usedQuota = usedMap.get(b.id) ?? 0;
-      const remainingQuota = Math.max(0, maxQuota - usedQuota);
+      const maxMonthlyQuota = resolveMonthlyQuota(b.category, commMonthlyBounds);
+      const usedInMonth = usedMonthMap.get(b.id) ?? 0;
+      const effective = resolveEffectiveQuota({
+        maxBatchQuota: maxQuota,
+        usedInBatch: usedQuota,
+        maxMonthlyQuota,
+        usedInMonth,
+      });
+      const remainingQuota = requiresOfficialKkBlocked
+        ? 0
+        : effective.effectiveRemaining;
+
+      let quotaLockMessage: string | null = null;
+      if (requiresOfficialKkBlocked) {
+        quotaLockMessage =
+          "Komoditas ini wajib Nomor KK resmi 16 digit. Lengkapi Kartu Keluarga (KK) warga terlebih dahulu.";
+      } else if (remainingQuota <= 0) {
+        if (effective.limitedBy === "month" && maxMonthlyQuota !== null && monthBounds) {
+          quotaLockMessage = `Kuota bulanan KTP habis: ${b.fullName} sudah mengambil ${usedInMonth}/${maxMonthlyQuota} ${activeBatch.unit} pada bulan ${monthBounds.monthLabel}.`;
+        } else {
+          quotaLockMessage = `Kuota KTP habis: ${b.fullName} sudah mengambil ${usedQuota}/${maxQuota} ${activeBatch.unit} pada batch ini.`;
+        }
+      }
+
       return {
         id: b.id,
         nik: b.nik,
@@ -260,18 +385,25 @@ export async function searchBeneficiariesForCashierAction(
         nikLastFour: b.nik.slice(-4),
         fullName: b.fullName,
         rtRw: b.rtRw,
+        address: b.address,
+        nib: b.nib,
+        isRegisteredMap: b.isRegisteredMap,
         category: b.category,
         hasValidKk,
         quotaMode: "per_ktp",
         maxQuota,
         usedQuota,
         remainingQuota,
+        maxMonthlyQuota,
+        usedInMonth,
+        remainingMonth: effective.remainingMonth,
+        limitedBy: effective.limitedBy,
+        enableMapCompanion: activeBatch.enableMapCompanion,
+        requireOfficialKk: activeBatch.requireOfficialKk,
+        requiresOfficialKkBlocked,
         unit: activeBatch.unit,
         batchPrice: activeBatch.price,
-        quotaLockMessage:
-          remainingQuota <= 0
-            ? `Kuota KTP habis: ${b.fullName} sudah mengambil ${usedQuota}/${maxQuota} ${activeBatch.unit} pada batch ini.`
-            : null,
+        quotaLockMessage,
       };
     });
 
@@ -326,28 +458,67 @@ export async function searchBeneficiariesForCashierAction(
     string,
     { beneficiaryId: string; quantity: number; createdAt: Date }[]
   >();
+  const familyMonthUsedByBenId = new Map<string, number>();
   if (allFamilyIds.length > 0) {
-    const txRows = await db
-      .select({
-        beneficiaryId: subsidyTransactions.beneficiaryId,
-        quantity: subsidyTransactions.quantity,
-        createdAt: subsidyTransactions.createdAt,
-      })
-      .from(subsidyTransactions)
-      .where(
-        and(
-          eq(subsidyTransactions.koperasiId, koperasiId),
-          eq(subsidyTransactions.batchId, activeBatch.id),
-          inArray(subsidyTransactions.beneficiaryId, allFamilyIds),
-          isNull(subsidyTransactions.voidedAt),
-        ),
-      )
-      .orderBy(desc(subsidyTransactions.createdAt));
+    const [txRows, monthTxRows] = await Promise.all([
+      db
+        .select({
+          beneficiaryId: subsidyTransactions.beneficiaryId,
+          quantity: subsidyTransactions.quantity,
+          createdAt: subsidyTransactions.createdAt,
+        })
+        .from(subsidyTransactions)
+        .where(
+          and(
+            eq(subsidyTransactions.koperasiId, koperasiId),
+            eq(subsidyTransactions.batchId, activeBatch.id),
+            inArray(subsidyTransactions.beneficiaryId, allFamilyIds),
+            isNull(subsidyTransactions.voidedAt),
+          ),
+        )
+        .orderBy(desc(subsidyTransactions.createdAt)),
+      monthBounds
+        ? db
+            .select({
+              beneficiaryId: subsidyTransactions.beneficiaryId,
+              used: sql<number>`COALESCE(SUM(${subsidyTransactions.quantity}), 0)::integer`,
+            })
+            .from(subsidyTransactions)
+            .innerJoin(
+              stockBatches,
+              and(
+                eq(stockBatches.id, subsidyTransactions.batchId),
+                eq(stockBatches.koperasiId, koperasiId),
+              ),
+            )
+            .where(
+              and(
+                eq(subsidyTransactions.koperasiId, koperasiId),
+                eq(stockBatches.commodityId, activeBatch.commodityId),
+                inArray(subsidyTransactions.beneficiaryId, allFamilyIds),
+                gte(
+                  subsidyTransactions.createdAt,
+                  new Date(monthBounds.monthStartIso),
+                ),
+                lt(
+                  subsidyTransactions.createdAt,
+                  new Date(monthBounds.monthEndIso),
+                ),
+                isNull(subsidyTransactions.voidedAt),
+              ),
+            )
+            .groupBy(subsidyTransactions.beneficiaryId)
+        : Promise.resolve([]),
+    ]);
 
     for (const tx of txRows) {
       const list = familyTxsByBenId.get(tx.beneficiaryId) ?? [];
       list.push(tx);
       familyTxsByBenId.set(tx.beneficiaryId, list);
+    }
+
+    for (const row of monthTxRows) {
+      familyMonthUsedByBenId.set(row.beneficiaryId, Number(row.used));
     }
   }
 
@@ -375,8 +546,11 @@ export async function searchBeneficiariesForCashierAction(
 
   const results: AdminBeneficiarySearchItem[] = matched.map((b) => {
     if (!isValidNoKk(b.noKk)) {
+      const requiresOfficialKkBlocked = activeBatch.requireOfficialKk;
       const usedAllTime = ktpOnlyUsedMap.get(b.id) ?? 0;
-      const remaining = Math.max(0, 1 - usedAllTime);
+      const remaining = requiresOfficialKkBlocked
+        ? 0
+        : Math.max(0, 1 - usedAllTime);
       return {
         id: b.id,
         nik: b.nik,
@@ -384,16 +558,27 @@ export async function searchBeneficiariesForCashierAction(
         nikLastFour: b.nik.slice(-4),
         fullName: b.fullName,
         rtRw: b.rtRw,
+        address: b.address,
+        nib: b.nib,
+        isRegisteredMap: b.isRegisteredMap,
         category: b.category,
         hasValidKk: false,
         quotaMode: "per_kk",
         maxQuota: 1,
         usedQuota: usedAllTime,
         remainingQuota: remaining,
+        maxMonthlyQuota: resolveMonthlyQuota(b.category, commMonthlyBounds),
+        usedInMonth: 0,
+        remainingMonth: null,
+        limitedBy: "none",
+        enableMapCompanion: activeBatch.enableMapCompanion,
+        requireOfficialKk: activeBatch.requireOfficialKk,
+        requiresOfficialKkBlocked,
         unit: activeBatch.unit,
         batchPrice: activeBatch.price,
-        quotaLockMessage:
-          remaining <= 0
+        quotaLockMessage: requiresOfficialKkBlocked
+          ? "Komoditas ini wajib Nomor KK resmi 16 digit. Lengkapi Kartu Keluarga (KK) warga terlebih dahulu."
+          : remaining <= 0
             ? "Batas talangan KTP habis: warga sudah pernah mengambil 1x transaksi talangan. Wajib melengkapi Nomor KK resmi 16 digit."
             : null,
       };
@@ -406,14 +591,31 @@ export async function searchBeneficiariesForCashierAction(
       .flatMap((m) => familyTxsByBenId.get(m.id) ?? [])
       .sort((a, z) => z.createdAt.getTime() - a.createdAt.getTime());
     const usedQuota = familyTxs.reduce((sum, tx) => sum + tx.quantity, 0);
+    const usedInMonth = family.reduce(
+      (sum, m) => sum + (familyMonthUsedByBenId.get(m.id) ?? 0),
+      0,
+    );
     const maxQuota = resolveMaxQuota(b.category, commBounds, b.weeklyQuota);
-    const remainingQuota = Math.max(0, maxQuota - usedQuota);
+    const maxMonthlyQuota = resolveMonthlyQuota(b.category, commMonthlyBounds);
+    const effective = resolveEffectiveQuota({
+      maxBatchQuota: maxQuota,
+      usedInBatch: usedQuota,
+      maxMonthlyQuota,
+      usedInMonth,
+    });
+    const remainingQuota = effective.effectiveRemaining;
 
     let quotaLockMessage: string | null = null;
-    if (remainingQuota <= 0 && familyTxs.length > 0) {
-      const taker =
-        family.find((m) => m.id === familyTxs[0]?.beneficiaryId) ?? b;
-      quotaLockMessage = `Kuota KK habis: jatah keluarga sudah diambil oleh ${taker.fullName} (NIK akhir: ${taker.nik.slice(-4)}).`;
+    if (remainingQuota <= 0) {
+      if (effective.limitedBy === "month" && maxMonthlyQuota !== null && monthBounds) {
+        quotaLockMessage = `Kuota bulanan KK habis: keluarga ini sudah mengambil ${usedInMonth}/${maxMonthlyQuota} ${activeBatch.unit} pada bulan ${monthBounds.monthLabel}.`;
+      } else if (familyTxs.length > 0) {
+        const taker =
+          family.find((m) => m.id === familyTxs[0]?.beneficiaryId) ?? b;
+        quotaLockMessage = `Kuota KK habis: jatah keluarga sudah diambil oleh ${taker.fullName} (NIK akhir: ${taker.nik.slice(-4)}).`;
+      } else {
+        quotaLockMessage = `Kuota KK habis: keluarga ini sudah mencapai batas pengambilan pada batch ini.`;
+      }
     }
 
     return {
@@ -423,12 +625,22 @@ export async function searchBeneficiariesForCashierAction(
       nikLastFour: b.nik.slice(-4),
       fullName: b.fullName,
       rtRw: b.rtRw,
+      address: b.address,
+      nib: b.nib,
+      isRegisteredMap: b.isRegisteredMap,
       category: b.category,
       hasValidKk: true,
       quotaMode: "per_kk",
       maxQuota,
       usedQuota,
       remainingQuota,
+      maxMonthlyQuota,
+      usedInMonth,
+      remainingMonth: effective.remainingMonth,
+      limitedBy: effective.limitedBy,
+      enableMapCompanion: activeBatch.enableMapCompanion,
+      requireOfficialKk: activeBatch.requireOfficialKk,
+      requiresOfficialKkBlocked: false,
       unit: activeBatch.unit,
       batchPrice: activeBatch.price,
       quotaLockMessage,
@@ -449,6 +661,8 @@ export async function submitSubsidyTransactionAction(
     remainingStock: number;
     batchClosed: boolean;
     totalPrice: number;
+    mapSyncStatus: MapSyncStatus;
+    beneficiaryMarkedMap: boolean;
   }>
 > {
   const requestedSlug = getFormString(formData, "requestedSlug");
@@ -461,6 +675,14 @@ export async function submitSubsidyTransactionAction(
   const batchId = getFormString(formData, "batchId");
   const beneficiaryId = getFormString(formData, "beneficiaryId");
   const quantity = Number(getFormString(formData, "quantity"));
+  const rawMapAction = getFormString(formData, "mapAction").toUpperCase();
+  const mapAction: "SYNCED" | "PENDING" | undefined =
+    rawMapAction === "PENDING"
+      ? "PENDING"
+      : rawMapAction === "SYNCED"
+        ? "SYNCED"
+        : undefined;
+  const mapConfirmed = getFormBoolean(formData, "mapConfirmed");
 
   if (!isValidUuid(batchId) || !isValidUuid(beneficiaryId)) {
     return {
@@ -479,6 +701,9 @@ export async function submitSubsidyTransactionAction(
         quantity,
         operatorUserId: access.ctx.user.userId,
         operatorEmail: access.ctx.user.email,
+        koperasiTimezone: access.ctx.koperasi.timezone,
+        mapAction,
+        mapConfirmed,
       }),
     );
 
@@ -497,6 +722,8 @@ export async function submitSubsidyTransactionAction(
         remainingStock: result.remainingStock,
         batchClosed: result.batchClosed,
         totalPrice: result.totalPrice,
+        mapSyncStatus: result.mapSyncStatus,
+        beneficiaryMarkedMap: result.beneficiaryMarkedMap,
       },
     };
   } catch {
@@ -514,7 +741,7 @@ export async function submitSubsidyTransactionAction(
  */
 export async function upsertBeneficiaryAction(
   formData: FormData,
-): Promise<ActionResult<{ id: string }>> {
+): Promise<ActionResult<{ id: string }> | DuplicateKkConfirmError> {
   const requestedSlug = getFormString(formData, "requestedSlug");
   const access = await requireKoperasiActionAccess({
     requestedSlug,
@@ -526,6 +753,11 @@ export async function upsertBeneficiaryAction(
   const rawNoKk = getFormString(formData, "noKk");
   const fullName = getFormString(formData, "fullName").toUpperCase();
   const rtRw = getFormString(formData, "rtRw").toUpperCase();
+  const address = sanitizeBeneficiaryAddress(getFormString(formData, "address"));
+  const nib = sanitizeBeneficiaryNib(getFormString(formData, "nib"));
+  const hasIsRegisteredMapField = formData.has("isRegisteredMap");
+  const isRegisteredMap = getFormBoolean(formData, "isRegisteredMap");
+  const confirmJoinExistingKk = getFormBoolean(formData, "confirmJoinExistingKk");
   const categoryRaw = getFormString(formData, "category") || "RUMAH_TANGGA";
   const weeklyQuotaRaw = Number(getFormString(formData, "weeklyQuota") || "1");
   const weeklyQuota = Number.isSafeInteger(weeklyQuotaRaw) ? weeklyQuotaRaw : 1;
@@ -546,7 +778,7 @@ export async function upsertBeneficiaryAction(
 
   try {
     const [existing] = await db
-      .select({ noKk: beneficiaries.noKk })
+      .select({ id: beneficiaries.id, noKk: beneficiaries.noKk })
       .from(beneficiaries)
       .where(
         and(eq(beneficiaries.koperasiId, koperasiId), eq(beneficiaries.nik, nik)),
@@ -560,6 +792,36 @@ export async function upsertBeneficiaryAction(
         existingNoKk: existing?.noKk ?? null,
       });
 
+    if (isValidNoKk(storedNoKk) && !confirmJoinExistingKk) {
+      const sameKkMembers = await db
+        .select({ id: beneficiaries.id, fullName: beneficiaries.fullName })
+        .from(beneficiaries)
+        .where(
+          and(
+            eq(beneficiaries.koperasiId, koperasiId),
+            eq(beneficiaries.noKk, storedNoKk),
+            ...(existing ? [ne(beneficiaries.id, existing.id)] : []),
+          ),
+        );
+
+      const dupCheck = evaluateDuplicateKkConflict({
+        incomingNoKk: storedNoKk,
+        existingMembers: sameKkMembers,
+        selfId: existing?.id,
+        confirmJoinExistingKk,
+      });
+
+      if (!dupCheck.ok) {
+        return {
+          success: false,
+          message: dupCheck.message,
+          data: null,
+          code: dupCheck.code,
+          existingMembers: dupCheck.existingMembers,
+        };
+      }
+    }
+
     const [saved] = await db
       .insert(beneficiaries)
       .values({
@@ -568,6 +830,9 @@ export async function upsertBeneficiaryAction(
         noKk: storedNoKk,
         fullName,
         rtRw,
+        address,
+        nib,
+        isRegisteredMap: hasIsRegisteredMapField ? isRegisteredMap : false,
         category: validated.category,
         weeklyQuota,
         isActive: true,
@@ -578,6 +843,9 @@ export async function upsertBeneficiaryAction(
           noKk: storedNoKk,
           fullName,
           rtRw,
+          ...(address ? { address } : {}),
+          ...(nib ? { nib } : {}),
+          ...(hasIsRegisteredMapField ? { isRegisteredMap } : {}),
           category: validated.category,
           weeklyQuota,
           isActive: true,
@@ -631,6 +899,7 @@ export async function addFamilyBulkAction(
 
   const noKk = getFormString(formData, "noKk").replace(/\D/g, "");
   const rtRw = getFormString(formData, "rtRw").toUpperCase();
+  const address = sanitizeBeneficiaryAddress(getFormString(formData, "address"));
   const categoryRaw = getFormString(formData, "category") || "RUMAH_TANGGA";
   const weeklyQuotaRaw = Number(getFormString(formData, "weeklyQuota") || "1");
   const weeklyQuota = Number.isSafeInteger(weeklyQuotaRaw) ? weeklyQuotaRaw : 1;
@@ -715,6 +984,7 @@ export async function addFamilyBulkAction(
             noKk,
             fullName,
             rtRw,
+            address,
             category: headerCheck.category,
             weeklyQuota,
             isActive: true,
@@ -727,6 +997,7 @@ export async function addFamilyBulkAction(
               noKk,
               fullName,
               rtRw,
+              ...(address ? { address } : {}),
               category: headerCheck.category,
               weeklyQuota,
               isActive: true,
@@ -745,6 +1016,7 @@ export async function addFamilyBulkAction(
             .set({
               fullName,
               rtRw,
+              ...(address ? { address } : {}),
               category: headerCheck.category,
               weeklyQuota,
               isActive: true,
@@ -867,6 +1139,9 @@ export async function listManagedBeneficiariesAction(
         noKk: beneficiaries.noKk,
         fullName: beneficiaries.fullName,
         rtRw: beneficiaries.rtRw,
+        address: beneficiaries.address,
+        nib: beneficiaries.nib,
+        isRegisteredMap: beneficiaries.isRegisteredMap,
         category: beneficiaries.category,
         weeklyQuota: beneficiaries.weeklyQuota,
         isActive: beneficiaries.isActive,
@@ -891,6 +1166,9 @@ export async function listManagedBeneficiariesAction(
       hasValidKk: validKk,
       fullName: row.fullName,
       rtRw: row.rtRw,
+      address: row.address,
+      nib: row.nib,
+      isRegisteredMap: row.isRegisteredMap,
       category: row.category,
       weeklyQuota: row.weeklyQuota,
       isActive: row.isActive,
@@ -913,7 +1191,7 @@ export async function listManagedBeneficiariesAction(
  */
 export async function updateBeneficiaryAction(
   formData: FormData,
-): Promise<ActionResult<ManagedBeneficiaryItem>> {
+): Promise<ActionResult<ManagedBeneficiaryItem> | DuplicateKkConfirmError> {
   const requestedSlug = getFormString(formData, "requestedSlug");
   const access = await requireKoperasiActionAccess({
     requestedSlug,
@@ -930,6 +1208,13 @@ export async function updateBeneficiaryAction(
   const rawNoKk = getFormString(formData, "noKk");
   const fullName = getFormString(formData, "fullName").toUpperCase();
   const rtRw = getFormString(formData, "rtRw").toUpperCase();
+  const hasAddressField = formData.has("address");
+  const address = sanitizeBeneficiaryAddress(getFormString(formData, "address"));
+  const hasNibField = formData.has("nib");
+  const nib = sanitizeBeneficiaryNib(getFormString(formData, "nib"));
+  const hasIsRegisteredMapField = formData.has("isRegisteredMap");
+  const isRegisteredMap = getFormBoolean(formData, "isRegisteredMap");
+  const confirmJoinExistingKk = getFormBoolean(formData, "confirmJoinExistingKk");
   const categoryRaw = getFormString(formData, "category") || "RUMAH_TANGGA";
   const weeklyQuotaRaw = Number(getFormString(formData, "weeklyQuota") || "1");
   const weeklyQuota = Number.isSafeInteger(weeklyQuotaRaw) ? weeklyQuotaRaw : 1;
@@ -952,6 +1237,36 @@ export async function updateBeneficiaryAction(
   const koperasiId = access.ctx.koperasi.id;
 
   try {
+    if (isValidNoKk(storedNoKk) && !confirmJoinExistingKk) {
+      const sameKkMembers = await db
+        .select({ id: beneficiaries.id, fullName: beneficiaries.fullName })
+        .from(beneficiaries)
+        .where(
+          and(
+            eq(beneficiaries.koperasiId, koperasiId),
+            eq(beneficiaries.noKk, storedNoKk),
+            ne(beneficiaries.id, id),
+          ),
+        );
+
+      const dupCheck = evaluateDuplicateKkConflict({
+        incomingNoKk: storedNoKk,
+        existingMembers: sameKkMembers,
+        selfId: id,
+        confirmJoinExistingKk,
+      });
+
+      if (!dupCheck.ok) {
+        return {
+          success: false,
+          message: dupCheck.message,
+          data: null,
+          code: dupCheck.code,
+          existingMembers: dupCheck.existingMembers,
+        };
+      }
+    }
+
     const [updated] = await db
       .update(beneficiaries)
       .set({
@@ -959,6 +1274,9 @@ export async function updateBeneficiaryAction(
         noKk: storedNoKk,
         fullName,
         rtRw,
+        ...(hasAddressField ? { address } : {}),
+        ...(hasNibField ? { nib } : {}),
+        ...(hasIsRegisteredMapField ? { isRegisteredMap } : {}),
         category: validated.category,
         weeklyQuota,
         isActive,
@@ -973,6 +1291,9 @@ export async function updateBeneficiaryAction(
         noKk: beneficiaries.noKk,
         fullName: beneficiaries.fullName,
         rtRw: beneficiaries.rtRw,
+        address: beneficiaries.address,
+        nib: beneficiaries.nib,
+        isRegisteredMap: beneficiaries.isRegisteredMap,
         category: beneficiaries.category,
         weeklyQuota: beneficiaries.weeklyQuota,
         isActive: beneficiaries.isActive,
@@ -999,6 +1320,9 @@ export async function updateBeneficiaryAction(
         hasValidKk: validKk,
         fullName: updated.fullName,
         rtRw: updated.rtRw,
+        address: updated.address,
+        nib: updated.nib,
+        isRegisteredMap: updated.isRegisteredMap,
         category: updated.category,
         weeklyQuota: updated.weeklyQuota,
         isActive: updated.isActive,
@@ -1090,6 +1414,10 @@ export async function createStockBatchAction(
           defaultPrice: commodities.defaultPrice,
           rtMaxQuota: commodities.rtMaxQuota,
           umkmMaxQuota: commodities.umkmMaxQuota,
+          rtMonthlyQuota: commodities.rtMonthlyQuota,
+          umkmMonthlyQuota: commodities.umkmMonthlyQuota,
+          requireOfficialKk: commodities.requireOfficialKk,
+          enableMapCompanion: commodities.enableMapCompanion,
           isActive: commodities.isActive,
         })
         .from(commodities)
@@ -1157,6 +1485,10 @@ export async function createStockBatchAction(
         unit: comm.unit,
         rtMaxQuota: comm.rtMaxQuota,
         umkmMaxQuota: comm.umkmMaxQuota,
+        rtMonthlyQuota: comm.rtMonthlyQuota,
+        umkmMonthlyQuota: comm.umkmMonthlyQuota,
+        requireOfficialKk: comm.requireOfficialKk,
+        enableMapCompanion: comm.enableMapCompanion,
         createdAt: batch.createdAt.toISOString(),
       } satisfies ActiveBatchItem;
     });
@@ -1318,6 +1650,14 @@ export async function upsertCommodityAction(
   const defaultPrice = Number(getFormString(formData, "defaultPrice"));
   const rtMaxQuota = Number(getFormString(formData, "rtMaxQuota"));
   const umkmMaxQuota = Number(getFormString(formData, "umkmMaxQuota"));
+  const parsedRtMonthly = parseOptionalMonthlyQuota(
+    getFormString(formData, "rtMonthlyQuota"),
+  );
+  const parsedUmkmMonthly = parseOptionalMonthlyQuota(
+    getFormString(formData, "umkmMonthlyQuota"),
+  );
+  const requireOfficialKk = getFormBoolean(formData, "requireOfficialKk");
+  const enableMapCompanion = getFormBoolean(formData, "enableMapCompanion");
   const isActiveRaw = getFormString(formData, "isActive");
   const isActive = isActiveRaw !== "false" && isActiveRaw !== "0";
 
@@ -1353,6 +1693,18 @@ export async function upsertCommodityAction(
     };
   }
 
+  if (!parsedRtMonthly.ok || !parsedUmkmMonthly.ok) {
+    return {
+      success: false,
+      message:
+        "Batas kuota bulanan RT/UMKM harus berupa bilangan bulat lebih dari 0 (atau kosongkan jika tidak dibatasi).",
+      data: null,
+    };
+  }
+
+  const rtMonthlyQuota = parsedRtMonthly.value;
+  const umkmMonthlyQuota = parsedUmkmMonthly.value;
+
   const koperasiId = access.ctx.koperasi.id;
 
   try {
@@ -1370,6 +1722,10 @@ export async function upsertCommodityAction(
           defaultPrice,
           rtMaxQuota,
           umkmMaxQuota,
+          rtMonthlyQuota,
+          umkmMonthlyQuota,
+          requireOfficialKk,
+          enableMapCompanion,
           isActive,
           updatedAt: sql`now()`,
         })
@@ -1384,6 +1740,10 @@ export async function upsertCommodityAction(
           defaultPrice: commodities.defaultPrice,
           rtMaxQuota: commodities.rtMaxQuota,
           umkmMaxQuota: commodities.umkmMaxQuota,
+          rtMonthlyQuota: commodities.rtMonthlyQuota,
+          umkmMonthlyQuota: commodities.umkmMonthlyQuota,
+          requireOfficialKk: commodities.requireOfficialKk,
+          enableMapCompanion: commodities.enableMapCompanion,
           isActive: commodities.isActive,
         });
 
@@ -1413,6 +1773,10 @@ export async function upsertCommodityAction(
         defaultPrice,
         rtMaxQuota,
         umkmMaxQuota,
+        rtMonthlyQuota,
+        umkmMonthlyQuota,
+        requireOfficialKk,
+        enableMapCompanion,
         isActive,
       })
       .returning({
@@ -1423,6 +1787,10 @@ export async function upsertCommodityAction(
         defaultPrice: commodities.defaultPrice,
         rtMaxQuota: commodities.rtMaxQuota,
         umkmMaxQuota: commodities.umkmMaxQuota,
+        rtMonthlyQuota: commodities.rtMonthlyQuota,
+        umkmMonthlyQuota: commodities.umkmMonthlyQuota,
+        requireOfficialKk: commodities.requireOfficialKk,
+        enableMapCompanion: commodities.enableMapCompanion,
         isActive: commodities.isActive,
       });
 
@@ -1575,6 +1943,9 @@ export async function getTransactionsReportAction(
       unitPrice: subsidyTransactions.unitPrice,
       totalPrice: subsidyTransactions.totalPrice,
       operatorEmail: subsidyTransactions.operatorEmail,
+      mapSyncStatus: subsidyTransactions.mapSyncStatus,
+      mapSyncedAt: subsidyTransactions.mapSyncedAt,
+      mapSyncedByEmail: subsidyTransactions.mapSyncedByEmail,
       voidedAt: subsidyTransactions.voidedAt,
       voidedByEmail: subsidyTransactions.voidedByEmail,
       voidReason: subsidyTransactions.voidReason,
@@ -1633,6 +2004,9 @@ export async function getTransactionsReportAction(
       unitPrice: row.unitPrice,
       totalPrice: row.totalPrice,
       operatorEmail: row.operatorEmail,
+      mapSyncStatus: row.mapSyncStatus,
+      mapSyncedAt: row.mapSyncedAt ? row.mapSyncedAt.toISOString() : null,
+      mapSyncedByEmail: row.mapSyncedByEmail,
       voidedAt: row.voidedAt ? row.voidedAt.toISOString() : null,
       voidedByEmail: row.voidedByEmail,
       voidReason: row.voidReason,
@@ -1650,6 +2024,144 @@ export async function getTransactionsReportAction(
       totalRevenue,
     },
   };
+}
+
+/**
+ * Updates `is_registered_map` flag on a citizen row inside the caller's KDKMP.
+ */
+export async function setBeneficiaryMapStatusAction(
+  formData: FormData,
+): Promise<ActionResult<{ id: string; isRegisteredMap: boolean }>> {
+  const requestedSlug = getFormString(formData, "requestedSlug");
+  const access = await requireKoperasiActionAccess({
+    requestedSlug,
+    requiredModule: "subsidi_warga",
+  });
+  if (!access.ok) return failFromGuard(access.response);
+
+  const beneficiaryId = getFormString(formData, "beneficiaryId");
+  if (!isValidUuid(beneficiaryId)) {
+    return { success: false, message: "ID warga tidak valid.", data: null };
+  }
+
+  const isRegisteredMap = getFormBoolean(formData, "isRegisteredMap");
+  const koperasiId = access.ctx.koperasi.id;
+
+  try {
+    const [updated] = await db
+      .update(beneficiaries)
+      .set({
+        isRegisteredMap,
+        updatedAt: sql`now()`,
+      })
+      .where(
+        and(
+          eq(beneficiaries.id, beneficiaryId),
+          eq(beneficiaries.koperasiId, koperasiId),
+        ),
+      )
+      .returning({
+        id: beneficiaries.id,
+        fullName: beneficiaries.fullName,
+        isRegisteredMap: beneficiaries.isRegisteredMap,
+      });
+
+    if (!updated) {
+      return {
+        success: false,
+        message: "Data warga tidak ditemukan.",
+        data: null,
+      };
+    }
+
+    revalidateSubsidyPaths(access.ctx.koperasi.slug);
+    return {
+      success: true,
+      message: updated.isRegisteredMap
+        ? `"${updated.fullName}" ditandai sudah terdaftar di MAP Pertamina.`
+        : `Status MAP Pertamina untuk "${updated.fullName}" dinonaktifkan.`,
+      data: {
+        id: updated.id,
+        isRegisteredMap: updated.isRegisteredMap,
+      },
+    };
+  } catch {
+    return {
+      success: false,
+      message: "Gagal memperbarui status MAP Pertamina warga.",
+      data: null,
+    };
+  }
+}
+
+/**
+ * Marks a non-voided `PENDING` MAP companion transaction as `SYNCED`.
+ */
+export async function markTransactionMapSyncedAction(
+  formData: FormData,
+): Promise<ActionResult<{ id: string; mapSyncStatus: "SYNCED"; mapSyncedAt: string }>> {
+  const requestedSlug = getFormString(formData, "requestedSlug");
+  const access = await requireKoperasiActionAccess({
+    requestedSlug,
+    requiredModule: "subsidi_warga",
+  });
+  if (!access.ok) return failFromGuard(access.response);
+
+  const transactionId = getFormString(formData, "transactionId");
+  if (!isValidUuid(transactionId)) {
+    return { success: false, message: "ID transaksi tidak valid.", data: null };
+  }
+
+  const koperasiId = access.ctx.koperasi.id;
+  const actorEmail = access.ctx.user.email.trim().toLowerCase();
+
+  try {
+    const [updated] = await db
+      .update(subsidyTransactions)
+      .set({
+        mapSyncStatus: "SYNCED",
+        mapSyncedAt: sql`now()`,
+        mapSyncedByEmail: actorEmail,
+      })
+      .where(
+        and(
+          eq(subsidyTransactions.id, transactionId),
+          eq(subsidyTransactions.koperasiId, koperasiId),
+          eq(subsidyTransactions.mapSyncStatus, "PENDING"),
+          isNull(subsidyTransactions.voidedAt),
+        ),
+      )
+      .returning({
+        id: subsidyTransactions.id,
+        mapSyncedAt: subsidyTransactions.mapSyncedAt,
+      });
+
+    if (!updated) {
+      return {
+        success: false,
+        message:
+          "Transaksi tertunda MAP tidak ditemukan, sudah disinkronkan, atau telah dibatalkan.",
+        data: null,
+      };
+    }
+
+    revalidateSubsidyPaths(access.ctx.koperasi.slug);
+    return {
+      success: true,
+      message: "Transaksi berhasil ditandai sudah dicatat di MAP Pertamina.",
+      data: {
+        id: updated.id,
+        mapSyncStatus: "SYNCED",
+        mapSyncedAt: (updated.mapSyncedAt ?? new Date()).toISOString(),
+      },
+    };
+  } catch {
+    return {
+      success: false,
+      message: "Gagal menandai sinkronisasi MAP Pertamina.",
+      data: null,
+    };
+  }
 }
 
 /**
@@ -1708,6 +2220,7 @@ export async function checkPublicQuotaAction(
   const [koperasi] = await db
     .select({
       id: koperasis.id,
+      timezone: koperasis.timezone,
       isActive: koperasis.isActive,
       enabledModules: koperasis.enabledModules,
     })
@@ -1765,6 +2278,7 @@ export async function checkPublicQuotaAction(
   const openBatches = await db
     .select({
       id: stockBatches.id,
+      commodityId: stockBatches.commodityId,
       batchName: stockBatches.batchName,
       price: stockBatches.price,
       remainingStock: stockBatches.remainingStock,
@@ -1773,6 +2287,9 @@ export async function checkPublicQuotaAction(
       unit: commodities.unit,
       rtMaxQuota: commodities.rtMaxQuota,
       umkmMaxQuota: commodities.umkmMaxQuota,
+      rtMonthlyQuota: commodities.rtMonthlyQuota,
+      umkmMonthlyQuota: commodities.umkmMonthlyQuota,
+      requireOfficialKk: commodities.requireOfficialKk,
     })
     .from(stockBatches)
     .innerJoin(
@@ -1827,6 +2344,22 @@ export async function checkPublicQuotaAction(
   }
 
   const openBatchIds = openBatches.map((b) => b.id);
+  const monthlyCommodityIds = [
+    ...new Set(
+      openBatches
+        .filter(
+          (b) =>
+            (b.rtMonthlyQuota !== null && b.rtMonthlyQuota > 0) ||
+            (b.umkmMonthlyQuota !== null && b.umkmMonthlyQuota > 0),
+        )
+        .map((b) => b.commodityId),
+    ),
+  ];
+  const monthBounds =
+    monthlyCommodityIds.length > 0
+      ? buildMonthRangeBoundsIso(koperasi.timezone)
+      : null;
+
   let familyIds = [beneficiary.id];
   if (hasKk) {
     const familyRows = await db
@@ -1841,7 +2374,13 @@ export async function checkPublicQuotaAction(
     familyIds = familyRows.map((row) => row.id);
   }
 
-  const [selfBatchUsage, familyBatchUsage, ktpAllTimeUsage] = await Promise.all([
+  const [
+    selfBatchUsage,
+    familyBatchUsage,
+    ktpAllTimeUsage,
+    selfMonthUsage,
+    familyMonthUsage,
+  ] = await Promise.all([
     db
       .select({
         batchId: subsidyTransactions.batchId,
@@ -1888,6 +2427,70 @@ export async function checkPublicQuotaAction(
             ),
           )
       : Promise.resolve([]),
+    monthBounds
+      ? db
+          .select({
+            commodityId: stockBatches.commodityId,
+            used: sql<number>`COALESCE(SUM(${subsidyTransactions.quantity}), 0)::integer`,
+          })
+          .from(subsidyTransactions)
+          .innerJoin(
+            stockBatches,
+            and(
+              eq(stockBatches.id, subsidyTransactions.batchId),
+              eq(stockBatches.koperasiId, koperasi.id),
+            ),
+          )
+          .where(
+            and(
+              eq(subsidyTransactions.koperasiId, koperasi.id),
+              eq(subsidyTransactions.beneficiaryId, beneficiary.id),
+              inArray(stockBatches.commodityId, monthlyCommodityIds),
+              gte(
+                subsidyTransactions.createdAt,
+                new Date(monthBounds.monthStartIso),
+              ),
+              lt(
+                subsidyTransactions.createdAt,
+                new Date(monthBounds.monthEndIso),
+              ),
+              isNull(subsidyTransactions.voidedAt),
+            ),
+          )
+          .groupBy(stockBatches.commodityId)
+      : Promise.resolve([]),
+    hasKk && monthBounds
+      ? db
+          .select({
+            commodityId: stockBatches.commodityId,
+            used: sql<number>`COALESCE(SUM(${subsidyTransactions.quantity}), 0)::integer`,
+          })
+          .from(subsidyTransactions)
+          .innerJoin(
+            stockBatches,
+            and(
+              eq(stockBatches.id, subsidyTransactions.batchId),
+              eq(stockBatches.koperasiId, koperasi.id),
+            ),
+          )
+          .where(
+            and(
+              eq(subsidyTransactions.koperasiId, koperasi.id),
+              inArray(subsidyTransactions.beneficiaryId, familyIds),
+              inArray(stockBatches.commodityId, monthlyCommodityIds),
+              gte(
+                subsidyTransactions.createdAt,
+                new Date(monthBounds.monthStartIso),
+              ),
+              lt(
+                subsidyTransactions.createdAt,
+                new Date(monthBounds.monthEndIso),
+              ),
+              isNull(subsidyTransactions.voidedAt),
+            ),
+          )
+          .groupBy(stockBatches.commodityId)
+      : Promise.resolve([]),
   ]);
 
   const selfUsedMap = new Map(
@@ -1896,6 +2499,12 @@ export async function checkPublicQuotaAction(
   const familyUsedMap = new Map(
     familyBatchUsage.map((row) => [row.batchId, Number(row.used)]),
   );
+  const selfMonthUsedMap = new Map(
+    selfMonthUsage.map((row) => [row.commodityId, Number(row.used)]),
+  );
+  const familyMonthUsedMap = new Map(
+    familyMonthUsage.map((row) => [row.commodityId, Number(row.used)]),
+  );
   const allTimeKtpUsed = Number(ktpAllTimeUsage[0]?.used ?? 0);
 
   const quotas: PublicCommodityQuota[] = openBatches.map((batch) => {
@@ -1903,9 +2512,19 @@ export async function checkPublicQuotaAction(
       rtMaxQuota: batch.rtMaxQuota,
       umkmMaxQuota: batch.umkmMaxQuota,
     };
+    const commMonthlyBounds = {
+      rtMonthlyQuota: batch.rtMonthlyQuota,
+      umkmMonthlyQuota: batch.umkmMonthlyQuota,
+    };
+    const requiresOfficialKkBlocked = batch.requireOfficialKk && !hasKk;
+    const maxMonthlyQuota = resolveMonthlyQuota(
+      beneficiary.category,
+      commMonthlyBounds,
+    );
 
     let maxQuota: number;
     let used: number;
+    let usedInMonth = 0;
 
     if (batch.quotaMode === "per_ktp") {
       maxQuota = resolveMaxQuota(
@@ -1914,9 +2533,11 @@ export async function checkPublicQuotaAction(
         beneficiary.weeklyQuota,
       );
       used = selfUsedMap.get(batch.id) ?? 0;
+      usedInMonth = selfMonthUsedMap.get(batch.commodityId) ?? 0;
     } else if (!hasKk) {
       maxQuota = 1;
       used = allTimeKtpUsed;
+      usedInMonth = 0;
     } else {
       maxQuota = resolveMaxQuota(
         beneficiary.category,
@@ -1924,7 +2545,15 @@ export async function checkPublicQuotaAction(
         beneficiary.weeklyQuota,
       );
       used = familyUsedMap.get(batch.id) ?? 0;
+      usedInMonth = familyMonthUsedMap.get(batch.commodityId) ?? 0;
     }
+
+    const effective = resolveEffectiveQuota({
+      maxBatchQuota: maxQuota,
+      usedInBatch: used,
+      maxMonthlyQuota: !hasKk && batch.quotaMode === "per_kk" ? null : maxMonthlyQuota,
+      usedInMonth,
+    });
 
     return {
       batchId: batch.id,
@@ -1935,7 +2564,11 @@ export async function checkPublicQuotaAction(
       price: batch.price,
       maxQuota,
       used,
-      remaining: Math.max(0, maxQuota - used),
+      remaining: requiresOfficialKkBlocked ? 0 : effective.effectiveRemaining,
+      maxMonthlyQuota,
+      usedInMonth,
+      remainingMonth: effective.remainingMonth,
+      requiresOfficialKkBlocked,
       remainingStock: batch.remainingStock,
     };
   });

@@ -224,6 +224,45 @@ export function evaluateMapAndKkGate(input: {
   };
 }
 
+/**
+ * Checks whether assigning an official 16-digit `no_kk` would attach a citizen
+ * to an existing family's KK without explicit operator confirmation.
+ */
+export function evaluateDuplicateKkConflict(input: {
+  incomingNoKk: string;
+  existingMembers: readonly { id: string; fullName: string }[];
+  selfId?: string;
+  confirmJoinExistingKk: boolean;
+}):
+  | { ok: true }
+  | {
+      ok: false;
+      code: "DUPLICATE_KK_CONFIRM_REQUIRED";
+      existingMembers: string[];
+      message: string;
+    } {
+  if (!isValidNoKk(input.incomingNoKk) || input.confirmJoinExistingKk) {
+    return { ok: true };
+  }
+
+  const others = input.existingMembers.filter((m) => m.id !== input.selfId);
+  if (others.length === 0) {
+    return { ok: true };
+  }
+
+  const memberNames = others.map((m) => m.fullName);
+  const preview = memberNames.slice(0, 3).join(", ");
+  const extra =
+    memberNames.length > 3 ? ` (+${memberNames.length - 3} lainnya)` : "";
+
+  return {
+    ok: false,
+    code: "DUPLICATE_KK_CONFIRM_REQUIRED",
+    existingMembers: memberNames,
+    message: `Nomor KK ini sudah terdaftar atas nama ${preview}${extra}. Pastikan warga memang anggota satu KK sebelum melanjutkan.`,
+  };
+}
+
 function padRtRwDigits(raw: string): string {
   return raw ? raw.padStart(3, "0") : "";
 }
