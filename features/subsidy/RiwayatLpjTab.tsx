@@ -35,6 +35,7 @@ type RiwayatLpjTabProps = {
   trend7Days: SubsidyTrendDay[];
   recentTransactions: SubsidyTransactionItem[];
   allBatches: BatchSummaryOption[];
+  totalPendingMapCount: number;
   onVoided: (message: string) => void;
 };
 
@@ -46,6 +47,7 @@ export function RiwayatLpjTab({
   trend7Days,
   recentTransactions,
   allBatches,
+  totalPendingMapCount,
   onVoided,
 }: RiwayatLpjTabProps) {
   const [startDate, setStartDate] = useState("");
@@ -67,15 +69,19 @@ export function RiwayatLpjTab({
   const [voiding, setVoiding] = useState(false);
 
   const baseRows = reportRows ?? recentTransactions;
-  const pendingMapCount = baseRows.filter(
-    (row) => !row.voidedAt && row.mapSyncStatus === "PENDING",
-  ).length;
+  const pendingMapCount =
+    reportRows === null
+      ? totalPendingMapCount
+      : baseRows.filter(
+          (row) => !row.voidedAt && row.mapSyncStatus === "PENDING",
+        ).length;
   const displayedRows = onlyPendingMap
     ? baseRows.filter((row) => !row.voidedAt && row.mapSyncStatus === "PENDING")
     : baseRows;
   const maxTrendUnits = Math.max(1, ...trend7Days.map((d) => d.units));
 
-  async function handleFilter() {
+  async function handleFilter(nextOnlyPendingMap?: boolean) {
+    const effectiveOnlyPendingMap = nextOnlyPendingMap ?? onlyPendingMap;
     setLoadingReport(true);
     setError("");
     try {
@@ -85,6 +91,7 @@ export function RiwayatLpjTab({
       fd.set("endDate", endDate);
       fd.set("batchId", batchFilter);
       fd.set("includeVoided", includeVoided ? "true" : "false");
+      fd.set("onlyPendingMap", effectiveOnlyPendingMap ? "true" : "false");
       const res = await getTransactionsReportAction(fd);
       if (!res.success) {
         setError(res.message);
@@ -96,6 +103,25 @@ export function RiwayatLpjTab({
     } finally {
       setLoadingReport(false);
     }
+  }
+
+  function handleTogglePendingMap(checked: boolean) {
+    setOnlyPendingMap(checked);
+    if (checked) {
+      void handleFilter(true);
+      return;
+    }
+    const hasManualFilters =
+      Boolean(startDate) ||
+      Boolean(endDate) ||
+      batchFilter !== "ALL" ||
+      includeVoided;
+    if (!hasManualFilters) {
+      setReportRows(null);
+      setError("");
+      return;
+    }
+    void handleFilter(false);
   }
 
   function handleExportCsv() {
@@ -281,7 +307,7 @@ export function RiwayatLpjTab({
           <button
             className="inline-flex h-11 items-center justify-center gap-1.5 rounded-xl bg-slate-900 px-5 text-xs font-bold text-white hover:bg-slate-800 disabled:opacity-60"
             disabled={loadingReport}
-            onClick={handleFilter}
+            onClick={() => void handleFilter()}
             type="button"
           >
             {loadingReport ? (
@@ -307,7 +333,8 @@ export function RiwayatLpjTab({
             <input
               checked={onlyPendingMap}
               className="size-4 rounded border-line text-brand focus:ring-brand"
-              onChange={(e) => setOnlyPendingMap(e.target.checked)}
+              disabled={loadingReport}
+              onChange={(e) => handleTogglePendingMap(e.target.checked)}
               type="checkbox"
             />
             <span>Belum Input MAP</span>

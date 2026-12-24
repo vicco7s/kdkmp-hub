@@ -333,6 +333,7 @@ export function SubsidiWorkspaceClient({
           recentTransactions={initialData.recentTransactions}
           slug={slug}
           stats={initialData.stats}
+          totalPendingMapCount={initialData.pendingMapTransactions.length}
           timezone={timezone}
           trend7Days={initialData.trend7Days}
         />

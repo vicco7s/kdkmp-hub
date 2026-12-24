@@ -1940,6 +1940,7 @@ export async function getTransactionsReportAction(
   const endDate = getFormString(formData, "endDate");
   const batchId = getFormString(formData, "batchId");
   const includeVoided = getFormString(formData, "includeVoided") === "true";
+  const onlyPendingMap = getFormString(formData, "onlyPendingMap") === "true";
 
   const { startIso, endIso } = buildDateRangeBoundsIso(
     startDate,
@@ -1948,8 +1949,11 @@ export async function getTransactionsReportAction(
   );
 
   const conditions = [eq(subsidyTransactions.koperasiId, koperasiId)];
-  if (!includeVoided) {
+  if (!includeVoided || onlyPendingMap) {
     conditions.push(isNull(subsidyTransactions.voidedAt));
+  }
+  if (onlyPendingMap) {
+    conditions.push(eq(subsidyTransactions.mapSyncStatus, "PENDING"));
   }
   if (startIso) {
     conditions.push(gte(subsidyTransactions.createdAt, new Date(startIso)));

@@ -258,13 +258,17 @@ export function PublicQuotaChecker({
             ) : (
               <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
                 {result.quotas.map((q) => {
-                  const available = q.remaining > 0 && q.remainingStock > 0;
+                  const kkBlocked = q.requiresOfficialKkBlocked;
+                  const available =
+                    !kkBlocked && q.remaining > 0 && q.remainingStock > 0;
                   return (
                     <article
                       className={`rounded-xl border p-4 ${
                         available
                           ? "border-emerald-200 bg-white"
-                          : "border-slate-200 bg-slate-100/70"
+                          : kkBlocked
+                            ? "border-amber-200 bg-amber-50/60"
+                            : "border-slate-200 bg-slate-100/70"
                       }`}
                       key={q.batchId}
                     >
@@ -279,15 +283,27 @@ export function PublicQuotaChecker({
                           className={`inline-flex shrink-0 items-center gap-1 rounded-full px-2.5 py-0.5 text-[11px] font-bold ${
                             available
                               ? "bg-emerald-100 text-emerald-800"
-                              : "bg-red-100 text-red-800"
+                              : kkBlocked
+                                ? "bg-amber-100 text-amber-900"
+                                : "bg-red-100 text-red-800"
                           }`}
                         >
                           {available ? (
                             <CheckCircle2 aria-hidden="true" className="h-3 w-3" />
                           ) : null}
-                          {available ? "Tersedia" : "Habis"}
+                          {available
+                            ? "Tersedia"
+                            : kkBlocked
+                              ? "Wajib KK Resmi"
+                              : "Habis"}
                         </span>
                       </div>
+
+                      {kkBlocked ? (
+                        <p className="mt-3 rounded-lg border border-amber-200 bg-white/80 px-3 py-2 text-xs font-medium text-amber-900">
+                          Komoditas ini wajib Nomor KK resmi 16 digit. Lengkapi Kartu Keluarga (KK) di kantor KDKMP.
+                        </p>
+                      ) : null}
 
                       <div className="mt-3 flex items-baseline justify-between border-t border-slate-100 pt-2.5 text-xs">
                         <div>
@@ -295,6 +311,14 @@ export function PublicQuotaChecker({
                           <p className="text-base font-extrabold tabular-nums text-slate-900">
                             {q.remaining} / {q.maxQuota} {q.unit}
                           </p>
+                          {!kkBlocked &&
+                          q.remainingMonth !== null &&
+                          q.maxMonthlyQuota !== null ? (
+                            <p className="mt-0.5 text-[11px] font-medium tabular-nums text-slate-600">
+                              Sisa bulan ini: {q.remainingMonth} / {q.maxMonthlyQuota}{" "}
+                              {q.unit}
+                            </p>
+                          ) : null}
                         </div>
                         <div className="text-right">
                           <p className="text-slate-500">
