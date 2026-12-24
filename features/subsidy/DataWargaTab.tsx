@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useState } from "react";
 import {
   AlertTriangle,
+  CheckCircle2,
   Edit3,
   FileSpreadsheet,
   LoaderCircle,
@@ -11,7 +12,10 @@ import {
   UserPlus,
   Users,
 } from "lucide-react";
-import { listManagedBeneficiariesAction } from "./actions";
+import {
+  listManagedBeneficiariesAction,
+  setBeneficiaryMapStatusAction,
+} from "./actions";
 import { ImportWargaModal } from "./ImportWargaModal";
 import type { BeneficiaryFilterMode, ManagedBeneficiaryItem } from "./types";
 
@@ -46,8 +50,40 @@ export function DataWargaTab({
   const [items, setItems] = useState<ManagedBeneficiaryItem[]>([]);
   const [totalMatched, setTotalMatched] = useState(0);
   const [loading, setLoading] = useState(true);
+  const [togglingMapId, setTogglingMapId] = useState<string | null>(null);
+  const [notice, setNotice] = useState("");
   const [error, setError] = useState("");
   const [showImportModal, setShowImportModal] = useState(false);
+
+  async function handleToggleMapStatus(item: ManagedBeneficiaryItem) {
+    setTogglingMapId(item.id);
+    setError("");
+    setNotice("");
+    try {
+      const nextStatus = !item.isRegisteredMap;
+      const fd = new FormData();
+      fd.set("requestedSlug", slug);
+      fd.set("beneficiaryId", item.id);
+      fd.set("isRegisteredMap", nextStatus ? "true" : "false");
+      const res = await setBeneficiaryMapStatusAction(fd);
+      if (!res.success) {
+        setError(res.message);
+        return;
+      }
+      setNotice(res.message);
+      setItems((prev) =>
+        prev.map((row) =>
+          row.id === item.id
+            ? { ...row, isRegisteredMap: res.data.isRegisteredMap }
+            : row,
+        ),
+      );
+    } catch {
+      setError("Gagal memperbarui status MAP Pertamina warga.");
+    } finally {
+      setTogglingMapId(null);
+    }
+  }
 
   const loadList = useCallback(
     async (nextQuery: string, nextFilter: BeneficiaryFilterMode) => {
@@ -176,6 +212,16 @@ export function DataWargaTab({
         </div>
       </div>
 
+      {notice ? (
+        <div
+          className="flex items-center gap-2 rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-xs font-semibold text-emerald-900"
+          role="status"
+        >
+          <CheckCircle2 aria-hidden="true" className="h-4 w-4 shrink-0" />
+          <span>{notice}</span>
+        </div>
+      ) : null}
+
       {error ? (
         <div
           className="rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm font-medium text-red-800"
@@ -199,7 +245,7 @@ export function DataWargaTab({
                 <th className="py-3 pr-4">Nama & RT/RW</th>
                 <th className="py-3 pr-4">NIK</th>
                 <th className="py-3 pr-4">Status KK</th>
-                <th className="py-3 pr-4">Kategori</th>
+                <th className="py-3 pr-4">Kategori & MAP</th>
                 <th className="py-3 text-right">Aksi</th>
               </tr>
             </thead>
@@ -209,6 +255,11 @@ export function DataWargaTab({
                   <td className="py-3 pr-4">
                     <p className="font-bold text-slate-900">{item.fullName}</p>
                     <p className="text-xs text-slate-500">{item.rtRw}</p>
+                    {item.address ? (
+                      <p className="mt-0.5 line-clamp-1 text-[11px] text-ink-muted">
+                        {item.address}
+                      </p>
+                    ) : null}
                   </td>
                   <td className="py-3 pr-4 font-mono text-xs text-slate-700">
                     {item.nik}
@@ -231,19 +282,64 @@ export function DataWargaTab({
                     )}
                   </td>
                   <td className="py-3 pr-4">
-                    <span className="inline-flex rounded-full bg-slate-100 px-2.5 py-0.5 text-xs font-bold text-slate-700">
-                      {item.category === "UMKM" ? "UMKM" : "Rumah Tangga"}
-                    </span>
+                    <div className="flex flex-wrap items-center gap-1.5">
+                      <span className="inline-flex rounded-full bg-slate-100 px-2.5 py-0.5 text-xs font-bold text-slate-700">
+                        {item.category === "UMKM" ? "UMKM" : "Rumah Tangga"}
+                      </span>
+                      <span
+                        className={`inline-flex rounded-full px-2 py-0.5 text-[11px] font-bold ${
+                          item.isRegisteredMap
+                            ? "bg-brand-soft text-brand"
+                            : "bg-field text-ink-muted"
+                        }`}
+                      >
+                        {item.isRegisteredMap ? "Sudah MAP" : "Belum MAP"}
+                      </span>
+                    </div>
+                    {item.nib ? (
+                      <p className="mt-0.5 font-mono text-[11px] text-ink-muted">
+                        NIB: {item.nib}
+                      </p>
+                    ) : null}
                   </td>
                   <td className="py-3 text-right">
-                    <button
-                      className="inline-flex items-center gap-1 rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-xs font-bold text-slate-700 hover:bg-slate-50"
-                      onClick={() => onEdit(item)}
-                      type="button"
-                    >
-                      <Edit3 aria-hidden="true" className="h-3.5 w-3.5" />
-                      <span>Ubah</span>
-                    </button>
+                    <div className="inline-flex flex-wrap items-center justify-end gap-1.5">
+                      <button
+                        className={`inline-flex h-9 items-center gap-1 rounded-full px-3 text-xs font-bold transition-colors disabled:opacity-60 ${
+                          item.isRegisteredMap
+                            ? "border border-line bg-field text-ink-muted hover:bg-field-hover"
+                            : "border border-brand/30 bg-brand-soft text-brand hover:bg-brand-accent/40"
+                        }`}
+                        disabled={togglingMapId === item.id}
+                        onClick={() => void handleToggleMapStatus(item)}
+                        type="button"
+                      >
+                        {togglingMapId === item.id ? (
+                          <LoaderCircle
+                            aria-hidden="true"
+                            className="h-3.5 w-3.5 animate-spin"
+                          />
+                        ) : (
+                          <CheckCircle2
+                            aria-hidden="true"
+                            className="h-3.5 w-3.5"
+                          />
+                        )}
+                        <span>
+                          {item.isRegisteredMap
+                            ? "Batal MAP"
+                            : "Tandai Sudah MAP"}
+                        </span>
+                      </button>
+                      <button
+                        className="inline-flex h-9 items-center gap-1 rounded-full border border-slate-200 bg-white px-3 text-xs font-bold text-slate-700 hover:bg-slate-50"
+                        onClick={() => onEdit(item)}
+                        type="button"
+                      >
+                        <Edit3 aria-hidden="true" className="h-3.5 w-3.5" />
+                        <span>Ubah</span>
+                      </button>
+                    </div>
                   </td>
                 </tr>
               ))}

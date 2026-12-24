@@ -58,6 +58,10 @@ export function BatchKomoditasTab({
   const [commPrice, setCommPrice] = useState("0");
   const [commRtQuota, setCommRtQuota] = useState("1");
   const [commUmkmQuota, setCommUmkmQuota] = useState("3");
+  const [commRtMonthlyQuota, setCommRtMonthlyQuota] = useState("");
+  const [commUmkmMonthlyQuota, setCommUmkmMonthlyQuota] = useState("");
+  const [commRequireOfficialKk, setCommRequireOfficialKk] = useState(false);
+  const [commEnableMapCompanion, setCommEnableMapCompanion] = useState(false);
   const [commActive, setCommActive] = useState(true);
 
   const [busyId, setBusyId] = useState<string | null>(null);
@@ -71,6 +75,10 @@ export function BatchKomoditasTab({
     setCommPrice("0");
     setCommRtQuota("1");
     setCommUmkmQuota("3");
+    setCommRtMonthlyQuota("");
+    setCommUmkmMonthlyQuota("");
+    setCommRequireOfficialKk(false);
+    setCommEnableMapCompanion(false);
     setCommActive(true);
     setError("");
     setShowCommodityModal(true);
@@ -84,6 +92,14 @@ export function BatchKomoditasTab({
     setCommPrice(String(item.defaultPrice));
     setCommRtQuota(String(item.rtMaxQuota));
     setCommUmkmQuota(String(item.umkmMaxQuota));
+    setCommRtMonthlyQuota(
+      item.rtMonthlyQuota !== null ? String(item.rtMonthlyQuota) : "",
+    );
+    setCommUmkmMonthlyQuota(
+      item.umkmMonthlyQuota !== null ? String(item.umkmMonthlyQuota) : "",
+    );
+    setCommRequireOfficialKk(item.requireOfficialKk);
+    setCommEnableMapCompanion(item.enableMapCompanion);
     setCommActive(item.isActive);
     setError("");
     setShowCommodityModal(true);
@@ -180,6 +196,10 @@ export function BatchKomoditasTab({
       fd.set("defaultPrice", commPrice);
       fd.set("rtMaxQuota", commRtQuota);
       fd.set("umkmMaxQuota", commUmkmQuota);
+      fd.set("rtMonthlyQuota", commRtMonthlyQuota.trim());
+      fd.set("umkmMonthlyQuota", commUmkmMonthlyQuota.trim());
+      fd.set("requireOfficialKk", commRequireOfficialKk ? "true" : "false");
+      fd.set("enableMapCompanion", commEnableMapCompanion ? "true" : "false");
       fd.set("isActive", commActive ? "true" : "false");
 
       const res = await upsertCommodityAction(fd);
@@ -438,6 +458,31 @@ export function BatchKomoditasTab({
                         / {batch.unit}
                       </span>
                     </p>
+
+                    {(batch.rtMonthlyQuota !== null ||
+                      batch.umkmMonthlyQuota !== null ||
+                      batch.requireOfficialKk ||
+                      batch.enableMapCompanion) ? (
+                      <div className="mt-2.5 flex flex-wrap gap-1.5">
+                        {batch.rtMonthlyQuota !== null ||
+                        batch.umkmMonthlyQuota !== null ? (
+                          <span className="inline-flex rounded-full bg-field px-2.5 py-0.5 text-[10px] font-bold text-ink">
+                            Bulanan RT {batch.rtMonthlyQuota ?? "-"} / UMKM{" "}
+                            {batch.umkmMonthlyQuota ?? "-"}
+                          </span>
+                        ) : null}
+                        {batch.requireOfficialKk ? (
+                          <span className="inline-flex rounded-full bg-brand-accent px-2.5 py-0.5 text-[10px] font-bold text-ink">
+                            Wajib KK 16 Digit
+                          </span>
+                        ) : null}
+                        {batch.enableMapCompanion ? (
+                          <span className="inline-flex rounded-full bg-brand-soft px-2.5 py-0.5 text-[10px] font-bold text-brand">
+                            Pendamping MAP
+                          </span>
+                        ) : null}
+                      </div>
+                    ) : null}
                   </div>
 
                   {canManage ? (
@@ -514,12 +559,35 @@ export function BatchKomoditasTab({
                     <p className="font-mono text-[11px] text-slate-500">
                       {comm.code} • {comm.unit}
                     </p>
+                    {(comm.requireOfficialKk || comm.enableMapCompanion) ? (
+                      <div className="mt-1.5 flex flex-wrap gap-1">
+                        {comm.requireOfficialKk ? (
+                          <span className="inline-flex rounded-full bg-brand-accent px-2 py-0.5 text-[10px] font-bold text-ink">
+                            Wajib KK
+                          </span>
+                        ) : null}
+                        {comm.enableMapCompanion ? (
+                          <span className="inline-flex rounded-full bg-brand-soft px-2 py-0.5 text-[10px] font-bold text-brand">
+                            MAP
+                          </span>
+                        ) : null}
+                      </div>
+                    ) : null}
                   </td>
                   <td className="py-3 pr-4 font-semibold text-slate-900">
                     {formatRupiah(comm.defaultPrice)}
                   </td>
                   <td className="py-3 pr-4 text-xs font-semibold text-slate-700">
-                    RT: {comm.rtMaxQuota} • UMKM: {comm.umkmMaxQuota}
+                    <p>
+                      RT: {comm.rtMaxQuota} • UMKM: {comm.umkmMaxQuota}
+                    </p>
+                    {(comm.rtMonthlyQuota !== null ||
+                      comm.umkmMonthlyQuota !== null) ? (
+                      <p className="mt-0.5 text-[11px] font-medium text-ink-muted">
+                        Bulanan: RT {comm.rtMonthlyQuota ?? "-"} • UMKM{" "}
+                        {comm.umkmMonthlyQuota ?? "-"}
+                      </p>
+                    ) : null}
                   </td>
                   <td className="py-3 pr-4">
                     <span
@@ -557,8 +625,8 @@ export function BatchKomoditasTab({
           className="fixed inset-0 z-50 flex items-end justify-center bg-slate-900/50 p-0 backdrop-blur-[2px] sm:items-center sm:p-4"
           role="dialog"
         >
-          <div className="w-full max-w-lg rounded-t-2xl bg-white shadow-xl sm:rounded-2xl">
-            <div className="flex items-center justify-between border-b border-slate-200 px-5 py-4">
+          <div className="max-h-[92vh] w-full max-w-lg overflow-y-auto rounded-t-3xl border border-line bg-surface shadow-xl sm:rounded-3xl">
+            <div className="sticky top-0 z-10 flex items-center justify-between border-b border-line bg-surface px-5 py-4">
               <h3 className="text-lg font-extrabold text-slate-900">
                 {editingCommodity ? "Ubah Komoditas" : "Tambah Komoditas"}
               </h3>
@@ -676,30 +744,102 @@ export function BatchKomoditasTab({
                     value={commUmkmQuota}
                   />
                 </div>
+                <div>
+                  <label
+                    className="mb-1 block text-xs font-bold text-ink"
+                    htmlFor="comm-rt-monthly"
+                  >
+                    Kuota Bulanan RT{" "}
+                    <span className="font-normal text-ink-muted">(opsional)</span>
+                  </label>
+                  <input
+                    className="h-11 w-full rounded-xl border border-line bg-field px-3 text-sm text-ink outline-none focus:border-brand focus:bg-surface focus:ring-2 focus:ring-brand/20"
+                    id="comm-rt-monthly"
+                    min={1}
+                    onChange={(e) => setCommRtMonthlyQuota(e.target.value)}
+                    placeholder="Kosong = per batch"
+                    type="number"
+                    value={commRtMonthlyQuota}
+                  />
+                </div>
+                <div>
+                  <label
+                    className="mb-1 block text-xs font-bold text-ink"
+                    htmlFor="comm-umkm-monthly"
+                  >
+                    Kuota Bulanan UMKM{" "}
+                    <span className="font-normal text-ink-muted">(opsional)</span>
+                  </label>
+                  <input
+                    className="h-11 w-full rounded-xl border border-line bg-field px-3 text-sm text-ink outline-none focus:border-brand focus:bg-surface focus:ring-2 focus:ring-brand/20"
+                    id="comm-umkm-monthly"
+                    min={1}
+                    onChange={(e) => setCommUmkmMonthlyQuota(e.target.value)}
+                    placeholder="Kosong = per batch"
+                    type="number"
+                    value={commUmkmMonthlyQuota}
+                  />
+                </div>
               </div>
 
-              <label className="flex cursor-pointer items-center justify-between rounded-xl border border-slate-200 bg-slate-50 px-4 py-3">
-                <span className="text-sm font-bold text-slate-900">
-                  Komoditas Aktif
-                </span>
-                <input
-                  checked={commActive}
-                  className="size-5 rounded border-slate-300 text-brand focus:ring-brand"
-                  onChange={(e) => setCommActive(e.target.checked)}
-                  type="checkbox"
-                />
-              </label>
+              <div className="space-y-2.5">
+                <label className="flex cursor-pointer items-center justify-between gap-3 rounded-2xl border border-line bg-field px-4 py-3 hover:bg-field-hover">
+                  <div>
+                    <p className="text-sm font-bold text-ink">
+                      Wajib KK Resmi 16 Digit
+                    </p>
+                    <p className="text-xs text-ink-muted">
+                      Tolak warga berstatus KTP Saja sampai Nomor KK dilengkapi.
+                    </p>
+                  </div>
+                  <input
+                    checked={commRequireOfficialKk}
+                    className="size-5 shrink-0 rounded border-line text-brand focus:ring-brand"
+                    onChange={(e) => setCommRequireOfficialKk(e.target.checked)}
+                    type="checkbox"
+                  />
+                </label>
+
+                <label className="flex cursor-pointer items-center justify-between gap-3 rounded-2xl border border-line bg-field px-4 py-3 hover:bg-field-hover">
+                  <div>
+                    <p className="text-sm font-bold text-ink">
+                      Aktifkan Pendamping MAP
+                    </p>
+                    <p className="text-xs text-ink-muted">
+                      Catat status pendaftaran & sinkronisasi MAP Pertamina.
+                    </p>
+                  </div>
+                  <input
+                    checked={commEnableMapCompanion}
+                    className="size-5 shrink-0 rounded border-line text-brand focus:ring-brand"
+                    onChange={(e) => setCommEnableMapCompanion(e.target.checked)}
+                    type="checkbox"
+                  />
+                </label>
+
+                <label className="flex cursor-pointer items-center justify-between gap-3 rounded-2xl border border-line bg-field px-4 py-3 hover:bg-field-hover">
+                  <span className="text-sm font-bold text-ink">
+                    Komoditas Aktif
+                  </span>
+                  <input
+                    checked={commActive}
+                    className="size-5 shrink-0 rounded border-line text-brand focus:ring-brand"
+                    onChange={(e) => setCommActive(e.target.checked)}
+                    type="checkbox"
+                  />
+                </label>
+              </div>
 
               <div className="flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
                 <button
-                  className="inline-flex h-12 items-center justify-center rounded-xl border border-slate-300 bg-white px-5 text-sm font-semibold text-slate-800 hover:bg-slate-50"
+                  className="inline-flex h-12 items-center justify-center rounded-full border border-line bg-surface px-5 text-sm font-semibold text-ink hover:bg-field"
                   onClick={() => setShowCommodityModal(false)}
                   type="button"
                 >
                   Batal
                 </button>
                 <button
-                  className="inline-flex h-12 items-center justify-center gap-2 rounded-xl bg-brand px-6 text-sm font-bold text-brand-foreground hover:bg-brand-hover disabled:opacity-60"
+                  className="inline-flex h-12 items-center justify-center gap-2 rounded-full bg-brand px-6 text-sm font-bold text-white hover:bg-brand-hover disabled:opacity-60"
                   disabled={busyId === "save-comm"}
                   type="submit"
                 >

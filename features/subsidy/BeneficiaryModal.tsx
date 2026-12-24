@@ -111,6 +111,11 @@ export function BeneficiaryModal({
       (!isNumericInitial ? initialQuery.trim().toUpperCase() : ""),
   );
   const [rtRw, setRtRw] = useState(editingItem?.rtRw ?? "");
+  const [address, setAddress] = useState(editingItem?.address ?? "");
+  const [nib, setNib] = useState(editingItem?.nib ?? "");
+  const [isRegisteredMap, setIsRegisteredMap] = useState(
+    editingItem?.isRegisteredMap ?? false,
+  );
   const [category, setCategory] = useState<BeneficiaryCategory>(
     editingItem?.category ?? "RUMAH_TANGGA",
   );
@@ -129,7 +134,12 @@ export function BeneficiaryModal({
   const [scanNotice, setScanNotice] = useState("");
   const ktpInputRef = useRef<HTMLInputElement>(null);
   const kkInputRef = useRef<HTMLInputElement>(null);
+  const noKkInputRef = useRef<HTMLInputElement>(null);
 
+  const [duplicateKkConflict, setDuplicateKkConflict] = useState<{
+    message: string;
+    existingMembers: string[];
+  } | null>(null);
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState("");
 
@@ -169,6 +179,7 @@ export function BeneficiaryModal({
         setActiveMode("create_family");
         if (res.data.noKk) setNoKk(res.data.noKk);
         if (res.data.rtRw) setRtRw(res.data.rtRw);
+        if (res.data.address) setAddress(res.data.address);
         if (res.data.familyMembers.length > 0) {
           setFamilyMembers(
             res.data.familyMembers.map((member, index) => ({
@@ -187,6 +198,7 @@ export function BeneficiaryModal({
         if (res.data.nik) setNik(res.data.nik);
         if (res.data.fullName) setFullName(res.data.fullName);
         if (res.data.rtRw) setRtRw(res.data.rtRw);
+        if (res.data.address) setAddress(res.data.address);
         setNoKk(res.data.noKk);
       }
     } catch (err) {
@@ -200,15 +212,18 @@ export function BeneficiaryModal({
     }
   }
 
-  async function handleSubmit(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault();
+  async function submitForm(confirmJoinExistingKk: boolean) {
     setSubmitting(true);
     setError("");
+    if (!confirmJoinExistingKk) {
+      setDuplicateKkConflict(null);
+    }
 
     try {
       const formData = new FormData();
       formData.set("requestedSlug", slug);
       formData.set("rtRw", rtRw.trim());
+      formData.set("address", address.trim());
       formData.set("category", category);
       formData.set("weeklyQuota", weeklyQuota);
 
@@ -241,30 +256,58 @@ export function BeneficiaryModal({
       formData.set("nik", nik.replace(/\D/g, ""));
       formData.set("noKk", noKk.replace(/\D/g, ""));
       formData.set("fullName", fullName.trim().toUpperCase());
+      formData.set("nib", category === "UMKM" ? nib.trim() : "");
+      formData.set("isRegisteredMap", isRegisteredMap ? "true" : "false");
+      if (confirmJoinExistingKk) {
+        formData.set("confirmJoinExistingKk", "true");
+      }
 
       if (activeMode === "edit_single" && editingItem) {
         formData.set("id", editingItem.id);
         formData.set("isActive", isActive ? "true" : "false");
         const res = await updateBeneficiaryAction(formData);
         if (!res.success) {
+          if ("code" in res && res.code === "DUPLICATE_KK_CONFIRM_REQUIRED") {
+            setDuplicateKkConflict({
+              message: res.message,
+              existingMembers: res.existingMembers,
+            });
+            return;
+          }
+          setDuplicateKkConflict(null);
           setError(res.message);
           return;
         }
+        setDuplicateKkConflict(null);
         onSuccess(res.message);
         return;
       }
 
       const res = await upsertBeneficiaryAction(formData);
       if (!res.success) {
+        if ("code" in res && res.code === "DUPLICATE_KK_CONFIRM_REQUIRED") {
+          setDuplicateKkConflict({
+            message: res.message,
+            existingMembers: res.existingMembers,
+          });
+          return;
+        }
+        setDuplicateKkConflict(null);
         setError(res.message);
         return;
       }
+      setDuplicateKkConflict(null);
       onSuccess(res.message);
     } catch {
       setError("Terjadi gangguan saat menyimpan data warga. Silakan coba lagi.");
     } finally {
       setSubmitting(false);
     }
+  }
+
+  async function handleSubmit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    await submitForm(false);
   }
 
   const title =
@@ -412,6 +455,64 @@ export function BeneficiaryModal({
             </div>
           ) : null}
 
+          {duplicateKkConflict ? (
+            <div
+              className="space-y-3 rounded-2xl border border-amber-300 bg-brand-accent/40 p-4 text-ink"
+              role="alert"
+            >
+              <div className="flex items-start gap-2.5">
+                <AlertTriangle
+                  aria-hidden="true"
+                  className="mt-0.5 h-5 w-5 shrink-0 text-amber-700"
+                />
+                <div className="space-y-1.5 text-sm">
+                  <p className="font-extrabold text-ink">
+                    Konfirmasi Nomor KK Sudah Terdaftar
+                  </p>
+                  <p className="text-xs leading-relaxed text-ink-muted">
+                    {duplicateKkConflict.message}
+                  </p>
+                  {duplicateKkConflict.existingMembers.length > 0 ? (
+                    <ul className="list-inside list-disc space-y-0.5 rounded-xl border border-line bg-surface px-3 py-2 text-xs font-semibold text-ink">
+                      {duplicateKkConflict.existingMembers.map((name, idx) => (
+                        <li key={`${name}-${idx}`}>{name}</li>
+                      ))}
+                    </ul>
+                  ) : null}
+                </div>
+              </div>
+              <div className="flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
+                <button
+                  className="inline-flex h-11 items-center justify-center rounded-full border border-line bg-surface px-4 text-xs font-bold text-ink hover:bg-field"
+                  disabled={submitting}
+                  onClick={() => {
+                    setDuplicateKkConflict(null);
+                    setTimeout(() => noKkInputRef.current?.focus(), 0);
+                  }}
+                  type="button"
+                >
+                  Batal / Perbaiki No. KK
+                </button>
+                <button
+                  className="inline-flex h-11 items-center justify-center gap-1.5 rounded-full bg-brand px-4 text-xs font-bold text-white hover:bg-brand-hover disabled:opacity-60"
+                  disabled={submitting}
+                  onClick={() => void submitForm(true)}
+                  type="button"
+                >
+                  {submitting ? (
+                    <LoaderCircle
+                      aria-hidden="true"
+                      className="h-4 w-4 animate-spin"
+                    />
+                  ) : (
+                    <Users aria-hidden="true" className="h-4 w-4" />
+                  )}
+                  <span>Gabungkan ke KK ini</span>
+                </button>
+              </div>
+            </div>
+          ) : null}
+
           {error ? (
             <div
               className="rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm font-medium text-red-800"
@@ -490,10 +591,12 @@ export function BeneficiaryModal({
               id="ben-kk"
               inputMode="numeric"
               maxLength={16}
-              onChange={(e) =>
-                setNoKk(e.target.value.replace(/\D/g, "").slice(0, 16))
-              }
+              onChange={(e) => {
+                setNoKk(e.target.value.replace(/\D/g, "").slice(0, 16));
+                if (duplicateKkConflict) setDuplicateKkConflict(null);
+              }}
               placeholder="Kosongkan jika warga belum membawa KK"
+              ref={noKkInputRef}
               required={activeMode === "create_family"}
               type="text"
               value={noKk}
@@ -559,6 +662,77 @@ export function BeneficiaryModal({
               />
             </div>
           </div>
+
+          <div>
+            <div className="mb-1.5 flex items-center justify-between gap-2">
+              <label
+                className="block text-xs font-bold uppercase tracking-wide text-ink"
+                htmlFor="ben-address"
+              >
+                Alamat (Jalan/Dusun/Blok){" "}
+                <span className="font-normal normal-case text-ink-muted">
+                  (opsional)
+                </span>
+              </label>
+              <span className="text-[11px] font-semibold tabular-nums text-ink-muted">
+                {address.length}/200
+              </span>
+            </div>
+            <input
+              className="h-11 w-full rounded-xl border border-line bg-field px-3.5 text-sm font-medium text-ink outline-none focus:border-brand focus:bg-surface focus:ring-2 focus:ring-brand/20"
+              id="ben-address"
+              maxLength={200}
+              onChange={(e) => setAddress(e.target.value)}
+              placeholder="Otomatis terisi dari scan KTP/KK atau isi manual"
+              type="text"
+              value={address}
+            />
+          </div>
+
+          {activeMode !== "create_family" && category === "UMKM" ? (
+            <div>
+              <div className="mb-1.5 flex items-center justify-between gap-2">
+                <label
+                  className="block text-xs font-bold uppercase tracking-wide text-ink"
+                  htmlFor="ben-nib"
+                >
+                  NIB (Opsional, teks saja)
+                </label>
+                <span className="text-[11px] font-semibold tabular-nums text-ink-muted">
+                  {nib.length}/40
+                </span>
+              </div>
+              <input
+                className="h-11 w-full rounded-xl border border-line bg-field px-3.5 text-sm font-medium text-ink outline-none focus:border-brand focus:bg-surface focus:ring-2 focus:ring-brand/20"
+                id="ben-nib"
+                maxLength={40}
+                onChange={(e) => setNib(e.target.value)}
+                placeholder="Nomor Induk Berusaha UMKM"
+                type="text"
+                value={nib}
+              />
+            </div>
+          ) : null}
+
+          {activeMode !== "create_family" ? (
+            <label className="flex cursor-pointer items-center justify-between gap-3 rounded-2xl border border-line bg-field px-4 py-3 hover:bg-field-hover">
+              <div>
+                <p className="text-sm font-bold text-ink">
+                  Sudah terdaftar di MAP Pertamina
+                </p>
+                <p className="text-xs text-ink-muted">
+                  Aktifkan bila NIK warga sudah diverifikasi di sistem Merchant
+                  Apps Pertamina.
+                </p>
+              </div>
+              <input
+                checked={isRegisteredMap}
+                className="size-5 shrink-0 rounded border-line text-brand focus:ring-brand"
+                onChange={(e) => setIsRegisteredMap(e.target.checked)}
+                type="checkbox"
+              />
+            </label>
+          ) : null}
 
           {activeMode === "edit_single" ? (
             <label className="flex cursor-pointer items-center justify-between rounded-xl border border-slate-200 bg-slate-50 px-4 py-3">
