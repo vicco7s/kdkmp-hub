@@ -258,7 +258,7 @@ export function SubsidiWorkspaceClient({
                 nib: item.nib,
                 isRegisteredMap: item.isRegisteredMap,
                 category: item.category,
-                weeklyQuota: 1,
+                weeklyQuota: item.weeklyQuota,
                 isActive: true,
                 createdAt: "",
               },

@@ -74,6 +74,7 @@ export type AdminBeneficiarySearchItem = {
   nib: string;
   isRegisteredMap: boolean;
   category: BeneficiaryCategory;
+  weeklyQuota: number;
   hasValidKk: boolean;
   quotaMode: QuotaMode;
   maxQuota: number;
