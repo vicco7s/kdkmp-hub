@@ -1,6 +1,7 @@
 import type {
   BeneficiaryCategory,
   KoperasiTimezone,
+  MapSyncStatus,
   SubsidyTransactionItem,
   SubsidyTrendDay,
 } from "./types.ts";
@@ -167,6 +168,59 @@ export function resolveEffectiveQuota(input: {
     remainingMonth,
     effectiveRemaining,
     limitedBy,
+  };
+}
+
+/**
+ * Evaluates official 16-digit KK requirement and Mode 1 MAP Pertamina companion gate
+ * before decrementing stock or recording a subsidy transaction.
+ */
+export function evaluateMapAndKkGate(input: {
+  requireOfficialKk: boolean;
+  hasValidKk: boolean;
+  enableMapCompanion: boolean;
+  isRegisteredMap: boolean;
+  mapAction?: "SYNCED" | "PENDING";
+  mapConfirmed?: boolean;
+}):
+  | { ok: true; mapSyncStatus: MapSyncStatus; shouldMarkRegisteredMap: boolean }
+  | { ok: false; message: string } {
+  if (input.requireOfficialKk && !input.hasValidKk) {
+    return {
+      ok: false,
+      message:
+        "Komoditas ini wajib Nomor KK resmi 16 digit. Lengkapi Kartu Keluarga (KK) warga terlebih dahulu.",
+    };
+  }
+
+  if (!input.enableMapCompanion) {
+    return {
+      ok: true,
+      mapSyncStatus: "NOT_REQUIRED",
+      shouldMarkRegisteredMap: false,
+    };
+  }
+
+  if (!input.isRegisteredMap) {
+    if (input.mapConfirmed !== true) {
+      return {
+        ok: false,
+        message:
+          "Warga belum terdaftar di MAP Pertamina. Untuk transaksi pertama (Mode 1), daftarkan dan catat warga di MAP Pertamina terlebih dahulu lalu centang konfirmasi.",
+      };
+    }
+
+    return {
+      ok: true,
+      mapSyncStatus: "SYNCED",
+      shouldMarkRegisteredMap: true,
+    };
+  }
+
+  return {
+    ok: true,
+    mapSyncStatus: input.mapAction === "PENDING" ? "PENDING" : "SYNCED",
+    shouldMarkRegisteredMap: false,
   };
 }
 

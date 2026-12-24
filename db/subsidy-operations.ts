@@ -1,9 +1,17 @@
-import { and, asc, eq, inArray, isNull, ne, sql } from "drizzle-orm";
+import { and, asc, eq, gte, inArray, isNull, lt, ne, sql } from "drizzle-orm";
+import {
+  buildMonthRangeBoundsIso,
+  evaluateMapAndKkGate,
+  resolveEffectiveQuota,
+  resolveMonthlyQuota,
+} from "../features/subsidy/helpers.ts";
+import type { KoperasiTimezone } from "../lib/auth/modules.ts";
 import { db } from "./index.ts";
 import type { DbTransaction } from "./operations.ts";
 import {
   beneficiaries,
   commodities,
+  type MapSyncStatus,
   stockBatches,
   subsidyTransactions,
 } from "./schema.ts";
@@ -134,6 +142,9 @@ export async function processSubsidyTransactionTx(
     quantity: number;
     operatorUserId: string;
     operatorEmail: string;
+    koperasiTimezone?: KoperasiTimezone;
+    mapAction?: "SYNCED" | "PENDING";
+    mapConfirmed?: boolean;
   },
 ): Promise<
   | {
@@ -144,6 +155,8 @@ export async function processSubsidyTransactionTx(
       totalPrice: number;
       unit: string;
       commodityName: string;
+      mapSyncStatus: MapSyncStatus;
+      beneficiaryMarkedMap: boolean;
     }
   | { ok: false; message: string }
 > {
@@ -205,6 +218,10 @@ export async function processSubsidyTransactionTx(
       unit: commodities.unit,
       rtMaxQuota: commodities.rtMaxQuota,
       umkmMaxQuota: commodities.umkmMaxQuota,
+      rtMonthlyQuota: commodities.rtMonthlyQuota,
+      umkmMonthlyQuota: commodities.umkmMonthlyQuota,
+      requireOfficialKk: commodities.requireOfficialKk,
+      enableMapCompanion: commodities.enableMapCompanion,
     })
     .from(commodities)
     .where(
@@ -231,6 +248,7 @@ export async function processSubsidyTransactionTx(
       fullName: beneficiaries.fullName,
       category: beneficiaries.category,
       weeklyQuota: beneficiaries.weeklyQuota,
+      isRegisteredMap: beneficiaries.isRegisteredMap,
       isActive: beneficiaries.isActive,
     })
     .from(beneficiaries)
@@ -257,6 +275,19 @@ export async function processSubsidyTransactionTx(
   }
 
   const hasValidKk = isValidOfficialNoKk(beneficiary.noKk);
+  const gate = evaluateMapAndKkGate({
+    requireOfficialKk: commodity.requireOfficialKk,
+    hasValidKk,
+    enableMapCompanion: commodity.enableMapCompanion,
+    isRegisteredMap: beneficiary.isRegisteredMap,
+    mapAction: input.mapAction,
+    mapConfirmed: input.mapConfirmed,
+  });
+
+  if (!gate.ok) {
+    return gate;
+  }
+
   const maxQuotaRaw =
     beneficiary.category === "UMKM"
       ? commodity.umkmMaxQuota
@@ -265,6 +296,14 @@ export async function processSubsidyTransactionTx(
     1,
     maxQuotaRaw > 0 ? maxQuotaRaw : beneficiary.weeklyQuota || 1,
   );
+  const maxMonthlyQuota = resolveMonthlyQuota(beneficiary.category, {
+    rtMonthlyQuota: commodity.rtMonthlyQuota,
+    umkmMonthlyQuota: commodity.umkmMonthlyQuota,
+  });
+  const monthBounds =
+    maxMonthlyQuota !== null
+      ? buildMonthRangeBoundsIso(input.koperasiTimezone ?? "Asia/Makassar")
+      : null;
 
   if (batch.quotaMode === "per_ktp") {
     const [usageRow] = await tx
@@ -281,12 +320,64 @@ export async function processSubsidyTransactionTx(
         ),
       );
 
-    const used = Number(usageRow?.used ?? 0);
-    if (used + input.quantity > maxQuota) {
-      const remaining = Math.max(0, maxQuota - used);
+    const usedInBatch = Number(usageRow?.used ?? 0);
+    let usedInMonth = 0;
+
+    if (maxMonthlyQuota !== null && monthBounds) {
+      const [monthUsageRow] = await tx
+        .select({
+          used: sql<number>`COALESCE(SUM(${subsidyTransactions.quantity}), 0)::integer`,
+        })
+        .from(subsidyTransactions)
+        .innerJoin(
+          stockBatches,
+          and(
+            eq(stockBatches.id, subsidyTransactions.batchId),
+            eq(stockBatches.koperasiId, input.koperasiId),
+          ),
+        )
+        .where(
+          and(
+            eq(subsidyTransactions.koperasiId, input.koperasiId),
+            eq(stockBatches.commodityId, batch.commodityId),
+            eq(subsidyTransactions.beneficiaryId, beneficiary.id),
+            gte(
+              subsidyTransactions.createdAt,
+              new Date(monthBounds.monthStartIso),
+            ),
+            lt(
+              subsidyTransactions.createdAt,
+              new Date(monthBounds.monthEndIso),
+            ),
+            isNull(subsidyTransactions.voidedAt),
+          ),
+        );
+      usedInMonth = Number(monthUsageRow?.used ?? 0);
+    }
+
+    const effective = resolveEffectiveQuota({
+      maxBatchQuota: maxQuota,
+      usedInBatch,
+      maxMonthlyQuota,
+      usedInMonth,
+    });
+
+    if (input.quantity > effective.effectiveRemaining) {
+      if (maxMonthlyQuota !== null && monthBounds) {
+        if (effective.limitedBy === "month") {
+          return {
+            ok: false,
+            message: `Kuota bulanan KTP tidak mencukupi. ${beneficiary.fullName} sudah mengambil ${usedInMonth}/${maxMonthlyQuota} ${commodity.unit} pada bulan ${monthBounds.monthLabel} (sisa bulan ${effective.remainingMonth} ${commodity.unit}, sisa batch ${effective.remainingBatch} ${commodity.unit}).`,
+          };
+        }
+        return {
+          ok: false,
+          message: `Kuota KTP tidak mencukupi. ${beneficiary.fullName} sudah mengambil ${usedInBatch}/${maxQuota} ${commodity.unit} pada batch ini (sisa batch ${effective.remainingBatch} ${commodity.unit}, sisa bulan ${effective.remainingMonth} ${commodity.unit}).`,
+        };
+      }
       return {
         ok: false,
-        message: `Kuota KTP tidak mencukupi. ${beneficiary.fullName} sudah mengambil ${used}/${maxQuota} ${commodity.unit} (sisa ${remaining} ${commodity.unit}).`,
+        message: `Kuota KTP tidak mencukupi. ${beneficiary.fullName} sudah mengambil ${usedInBatch}/${maxQuota} ${commodity.unit} (sisa ${effective.remainingBatch} ${commodity.unit}).`,
       };
     }
   } else if (!hasValidKk) {
@@ -342,11 +433,63 @@ export async function processSubsidyTransactionTx(
       );
 
     const familyUsed = Number(usageRow?.used ?? 0);
-    if (familyUsed + input.quantity > maxQuota) {
-      const remaining = Math.max(0, maxQuota - familyUsed);
+    let familyUsedInMonth = 0;
+
+    if (maxMonthlyQuota !== null && monthBounds) {
+      const [monthUsageRow] = await tx
+        .select({
+          used: sql<number>`COALESCE(SUM(${subsidyTransactions.quantity}), 0)::integer`,
+        })
+        .from(subsidyTransactions)
+        .innerJoin(
+          stockBatches,
+          and(
+            eq(stockBatches.id, subsidyTransactions.batchId),
+            eq(stockBatches.koperasiId, input.koperasiId),
+          ),
+        )
+        .where(
+          and(
+            eq(subsidyTransactions.koperasiId, input.koperasiId),
+            eq(stockBatches.commodityId, batch.commodityId),
+            inArray(subsidyTransactions.beneficiaryId, familyIds),
+            gte(
+              subsidyTransactions.createdAt,
+              new Date(monthBounds.monthStartIso),
+            ),
+            lt(
+              subsidyTransactions.createdAt,
+              new Date(monthBounds.monthEndIso),
+            ),
+            isNull(subsidyTransactions.voidedAt),
+          ),
+        );
+      familyUsedInMonth = Number(monthUsageRow?.used ?? 0);
+    }
+
+    const effective = resolveEffectiveQuota({
+      maxBatchQuota: maxQuota,
+      usedInBatch: familyUsed,
+      maxMonthlyQuota,
+      usedInMonth: familyUsedInMonth,
+    });
+
+    if (input.quantity > effective.effectiveRemaining) {
+      if (maxMonthlyQuota !== null && monthBounds) {
+        if (effective.limitedBy === "month") {
+          return {
+            ok: false,
+            message: `Kuota bulanan KK tidak mencukupi. Keluarga ini sudah mengambil ${familyUsedInMonth}/${maxMonthlyQuota} ${commodity.unit} pada bulan ${monthBounds.monthLabel} (sisa bulan ${effective.remainingMonth} ${commodity.unit}, sisa batch ${effective.remainingBatch} ${commodity.unit}).`,
+          };
+        }
+        return {
+          ok: false,
+          message: `Kuota KK tidak mencukupi. Keluarga ini sudah mengambil ${familyUsed}/${maxQuota} ${commodity.unit} pada batch ini (sisa batch ${effective.remainingBatch} ${commodity.unit}, sisa bulan ${effective.remainingMonth} ${commodity.unit}).`,
+        };
+      }
       return {
         ok: false,
-        message: `Kuota KK tidak mencukupi. Keluarga ini sudah mengambil ${familyUsed}/${maxQuota} ${commodity.unit} pada batch ini (sisa ${remaining} ${commodity.unit}).`,
+        message: `Kuota KK tidak mencukupi. Keluarga ini sudah mengambil ${familyUsed}/${maxQuota} ${commodity.unit} pada batch ini (sisa ${effective.remainingBatch} ${commodity.unit}).`,
       };
     }
   }
@@ -354,6 +497,7 @@ export async function processSubsidyTransactionTx(
   const nextRemainingStock = batch.remainingStock - input.quantity;
   const shouldClose = nextRemainingStock === 0;
   const totalPrice = batch.price * input.quantity;
+  const normalizedEmail = input.operatorEmail.trim().toLowerCase();
 
   await tx
     .update(stockBatches)
@@ -379,12 +523,30 @@ export async function processSubsidyTransactionTx(
       unitPrice: batch.price,
       totalPrice,
       operatorUserId: input.operatorUserId,
-      operatorEmail: input.operatorEmail.trim().toLowerCase(),
+      operatorEmail: normalizedEmail,
+      mapSyncStatus: gate.mapSyncStatus,
+      mapSyncedAt: gate.mapSyncStatus === "SYNCED" ? sql`now()` : null,
+      mapSyncedByEmail: gate.mapSyncStatus === "SYNCED" ? normalizedEmail : null,
     })
     .returning({ id: subsidyTransactions.id });
 
   if (!createdTx) {
     throw new Error("Gagal menyimpan transaksi penyaluran subsidi.");
+  }
+
+  if (gate.shouldMarkRegisteredMap) {
+    await tx
+      .update(beneficiaries)
+      .set({
+        isRegisteredMap: true,
+        updatedAt: sql`now()`,
+      })
+      .where(
+        and(
+          eq(beneficiaries.id, beneficiary.id),
+          eq(beneficiaries.koperasiId, input.koperasiId),
+        ),
+      );
   }
 
   return {
@@ -395,6 +557,8 @@ export async function processSubsidyTransactionTx(
     totalPrice,
     unit: commodity.unit,
     commodityName: commodity.name,
+    mapSyncStatus: gate.mapSyncStatus,
+    beneficiaryMarkedMap: gate.shouldMarkRegisteredMap,
   };
 }
 
