@@ -2205,6 +2205,109 @@ export async function markTransactionMapSyncedAction(
 }
 
 /**
+ * Permanently deletes a citizen row only when no subsidy or jelantah history exists.
+ * Restricted to `ADMIN` and `SUPERADMIN`, scoped strictly to caller's `koperasi_id`.
+ */
+export async function deleteBeneficiaryAction(
+  formData: FormData,
+): Promise<ActionResult<{ id: string }>> {
+  const requestedSlug = getFormString(formData, "requestedSlug");
+  const access = await requireKoperasiActionAccess({
+    requestedSlug,
+    requiredRole: "ADMIN",
+    requiredModule: "subsidi_warga",
+  });
+  if (!access.ok) return failFromGuard(access.response);
+
+  const beneficiaryId = getFormString(formData, "beneficiaryId");
+  if (!isValidUuid(beneficiaryId)) {
+    return { success: false, message: "ID warga tidak valid.", data: null };
+  }
+
+  const koperasiId = access.ctx.koperasi.id;
+
+  try {
+    const [hasSubsidyTx, hasJelantahTx] = await Promise.all([
+      db
+        .select({ id: subsidyTransactions.id })
+        .from(subsidyTransactions)
+        .where(
+          and(
+            eq(subsidyTransactions.koperasiId, koperasiId),
+            eq(subsidyTransactions.beneficiaryId, beneficiaryId),
+          ),
+        )
+        .limit(1),
+      db
+        .select({ id: jelantahLedger.id })
+        .from(jelantahLedger)
+        .where(
+          and(
+            eq(jelantahLedger.koperasiId, koperasiId),
+            eq(jelantahLedger.beneficiaryId, beneficiaryId),
+          ),
+        )
+        .limit(1),
+    ]);
+
+    if (hasSubsidyTx.length > 0 || hasJelantahTx.length > 0) {
+      return {
+        success: false,
+        message:
+          "Warga ini sudah memiliki riwayat transaksi subsidi atau jelantah sehingga tidak dapat dihapus permanen demi arsip LPJ. Gunakan opsi Nonaktifkan pada menu Ubah.",
+        data: null,
+      };
+    }
+
+    const [deleted] = await db
+      .delete(beneficiaries)
+      .where(
+        and(
+          eq(beneficiaries.id, beneficiaryId),
+          eq(beneficiaries.koperasiId, koperasiId),
+        ),
+      )
+      .returning({
+        id: beneficiaries.id,
+        fullName: beneficiaries.fullName,
+      });
+
+    if (!deleted) {
+      return {
+        success: false,
+        message: "Data warga tidak ditemukan.",
+        data: null,
+      };
+    }
+
+    revalidateSubsidyPaths(access.ctx.koperasi.slug);
+    return {
+      success: true,
+      message: `Data warga "${deleted.fullName}" berhasil dihapus.`,
+      data: { id: deleted.id },
+    };
+  } catch (err) {
+    const code =
+      typeof err === "object" && err !== null && "code" in err
+        ? String((err as { code?: unknown }).code ?? "")
+        : "";
+    if (code === "23503") {
+      return {
+        success: false,
+        message:
+          "Warga ini sudah memiliki riwayat transaksi subsidi atau jelantah sehingga tidak dapat dihapus permanen demi arsip LPJ. Gunakan opsi Nonaktifkan pada menu Ubah.",
+        data: null,
+      };
+    }
+    return {
+      success: false,
+      message: "Gagal menghapus data warga.",
+      data: null,
+    };
+  }
+}
+
+/**
  * Public privacy-preserving quota check for `/desa/[slug]`.
  * Never returns `no_kk`, address, other family members, or transaction history.
  */

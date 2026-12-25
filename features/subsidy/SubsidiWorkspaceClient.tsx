@@ -285,14 +285,6 @@ export function SubsidiWorkspaceClient({
       {activeTab === "warga" ? (
         <DataWargaTab
           canManage={canManage}
-          onAddFamily={() =>
-            setModalState({
-              open: true,
-              mode: "create_family",
-              editingItem: null,
-              initialQuery: "",
-            })
-          }
           onAddSingle={() =>
             setModalState({
               open: true,
@@ -301,6 +293,7 @@ export function SubsidiWorkspaceClient({
               initialQuery: "",
             })
           }
+          onDeleted={showToastAndRefresh}
           onEdit={(item) =>
             setModalState({
               open: true,
