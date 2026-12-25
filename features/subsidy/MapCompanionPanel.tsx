@@ -80,14 +80,15 @@ export function MapCompanionPanel({
   onMapConfirmedChange,
   onEditBeneficiary,
 }: MapCompanionPanelProps) {
-  const [copiedId, setCopiedId] = useState<string | null>(null);
+  const [copiedIds, setCopiedIds] = useState<Set<string>>(() => new Set());
+  const [lastCopiedId, setLastCopiedId] = useState<string | null>(null);
   const [copyError, setCopyError] = useState("");
-  const resetTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const pulseTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   useEffect(() => {
     return () => {
-      if (resetTimerRef.current) {
-        clearTimeout(resetTimerRef.current);
+      if (pulseTimerRef.current) {
+        clearTimeout(pulseTimerRef.current);
       }
     };
   }, []);
@@ -100,17 +101,23 @@ export function MapCompanionPanel({
       setCopyError("Tidak dapat menyalin otomatis. Salin manual dari kartu.");
       return;
     }
-    setCopiedId(id);
-    if (resetTimerRef.current) {
-      clearTimeout(resetTimerRef.current);
+    setCopiedIds((prev) => {
+      if (prev.has(id)) return prev;
+      const next = new Set(prev);
+      next.add(id);
+      return next;
+    });
+    setLastCopiedId(id);
+    if (pulseTimerRef.current) {
+      clearTimeout(pulseTimerRef.current);
     }
-    resetTimerRef.current = setTimeout(() => {
-      setCopiedId((current) => (current === id ? null : current));
-    }, 2000);
+    pulseTimerRef.current = setTimeout(() => {
+      setLastCopiedId((current) => (current === id ? null : current));
+    }, 1500);
   }
 
   if (beneficiary.isRegisteredMap) {
-    const nikCopied = copiedId === "nik-fast";
+    const nikCopied = copiedIds.has("nik-fast");
     return (
       <div className="rounded-2xl border border-line bg-surface p-4 shadow-card-sm">
         <div className="flex items-start gap-2.5">
@@ -157,6 +164,10 @@ export function MapCompanionPanel({
           </a>
         </div>
 
+        <p className="mt-2.5 text-center text-[11px] text-ink-muted">
+          Tips: buka 1 tab MAP saja di awal, lalu cukup geser tab di HP.
+        </p>
+
         {copyError ? (
           <p className="mt-2 text-xs font-semibold text-red-700" role="alert">
             {copyError}
@@ -197,23 +208,66 @@ export function MapCompanionPanel({
     });
   }
 
+  const copyableChips = chips.filter((chip) => chip.value.trim().length > 0);
+  const copiedCount = copyableChips.filter((chip) =>
+    copiedIds.has(chip.id),
+  ).length;
+  const nextChip = copyableChips.find((chip) => !copiedIds.has(chip.id)) ?? null;
+
   return (
     <div className="space-y-3.5 rounded-2xl border border-amber-300 bg-amber-50/70 p-4">
-      <div className="flex items-start gap-2.5">
-        <AlertTriangle
-          aria-hidden="true"
-          className="mt-0.5 h-5 w-5 shrink-0 text-amber-700"
-        />
-        <p className="text-xs font-bold leading-relaxed text-amber-950 sm:text-sm">
-          Warga belum terdaftar di MAP — wajib input &amp; foto KTP di MAP sekarang
-          saat warga masih di loket.
-        </p>
+      <div className="flex items-start justify-between gap-2.5">
+        <div className="flex items-start gap-2.5">
+          <AlertTriangle
+            aria-hidden="true"
+            className="mt-0.5 h-5 w-5 shrink-0 text-amber-700"
+          />
+          <p className="text-xs font-bold leading-relaxed text-amber-950 sm:text-sm">
+            Warga belum terdaftar di MAP — wajib input &amp; foto KTP di MAP
+            sekarang saat warga masih di loket.
+          </p>
+        </div>
+        <span className="inline-flex shrink-0 items-center rounded-full bg-surface px-2.5 py-1 text-[11px] font-extrabold tabular-nums text-ink ring-1 ring-amber-300">
+          {copiedCount}/{copyableChips.length} disalin
+        </span>
       </div>
+
+      {copyableChips.length > 0 ? (
+        <button
+          className={`inline-flex h-12 w-full items-center justify-center gap-2 rounded-full px-5 text-sm font-bold transition-colors ${
+            nextChip
+              ? "bg-brand text-white shadow-cta hover:bg-brand-hover"
+              : "bg-emerald-600 text-white hover:bg-emerald-700"
+          }`}
+          onClick={() => {
+            if (nextChip) {
+              void handleCopy(nextChip.id, nextChip.value);
+            }
+          }}
+          type="button"
+        >
+          {nextChip ? (
+            <>
+              <Copy aria-hidden="true" className="h-4 w-4 shrink-0" />
+              <span>
+                Salin Berikutnya ({copiedCount + 1}/{copyableChips.length}):{" "}
+                {nextChip.label}
+              </span>
+            </>
+          ) : (
+            <>
+              <Check aria-hidden="true" className="h-4 w-4 shrink-0" />
+              <span>Semua Data Sudah Disalin</span>
+            </>
+          )}
+        </button>
+      ) : null}
 
       <div className="grid grid-cols-2 gap-2">
         {chips.map((chip) => {
           const isEmpty = chip.value.trim().length === 0;
-          const isCopied = copiedId === chip.id;
+          const isCopied = copiedIds.has(chip.id);
+          const isJustCopied = lastCopiedId === chip.id;
 
           if (isEmpty) {
             return (
@@ -262,6 +316,9 @@ export function MapCompanionPanel({
               <div className="min-w-0">
                 <span className="block text-[11px] font-bold uppercase tracking-wide text-ink-muted">
                   {chip.label}
+                  {isJustCopied ? (
+                    <span className="ml-1.5 text-emerald-700">Disalin!</span>
+                  ) : null}
                 </span>
                 <span
                   className={`block truncate text-sm font-bold ${
@@ -295,15 +352,20 @@ export function MapCompanionPanel({
         </p>
       ) : null}
 
-      <a
-        className="inline-flex h-12 w-full items-center justify-center gap-2 rounded-full bg-brand-soft px-5 text-sm font-bold text-brand transition-colors hover:bg-brand-soft-hover"
-        href={MAP_PERTAMINA_URL}
-        rel="noopener noreferrer"
-        target="_blank"
-      >
-        <ExternalLink aria-hidden="true" className="h-4 w-4 shrink-0" />
-        <span>Buka MAP Pertamina</span>
-      </a>
+      <div className="space-y-1.5">
+        <a
+          className="inline-flex h-12 w-full items-center justify-center gap-2 rounded-full bg-brand-soft px-5 text-sm font-bold text-brand transition-colors hover:bg-brand-soft-hover"
+          href={MAP_PERTAMINA_URL}
+          rel="noopener noreferrer"
+          target="_blank"
+        >
+          <ExternalLink aria-hidden="true" className="h-4 w-4 shrink-0" />
+          <span>Buka MAP Pertamina</span>
+        </a>
+        <p className="text-center text-[11px] text-amber-900/80">
+          Tips: buka 1 tab MAP saja di awal, lalu cukup geser tab di HP.
+        </p>
+      </div>
 
       <label className="flex min-h-12 cursor-pointer items-center gap-3 rounded-2xl border border-amber-300 bg-surface px-4 py-3 text-sm font-bold text-ink">
         <input

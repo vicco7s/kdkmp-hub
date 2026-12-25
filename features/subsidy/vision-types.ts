@@ -1,4 +1,4 @@
-export type VisionScanDocumentType = "ktp" | "kk";
+export type VisionScanDocumentType = "ktp" | "kk" | "ktp_kk";
 
 export type FamilyMemberKkStatus =
   | "new"
@@ -17,7 +17,7 @@ export type ScannedFamilyMember = {
 };
 
 export type IdentityDocumentScanResult = {
-  docType: "KTP" | "KK";
+  docType: "KTP" | "KK" | "KTP_KK";
   noKk: string;
   nik: string;
   fullName: string;

@@ -32,6 +32,22 @@ Output HANYA JSON valid:
   "family_members": [{"nik": "16 digit", "full_name": "NAMA", "hubungan": "Kepala Keluarga/Istri/Anak"}]
 }`;
 
+export const KTP_KK_COMBINED_PROMPT = `Foto ini berisi Kartu Keluarga (KK) di bagian atas dan KTP di bagian bawah.
+Tugas Anda HANYA membaca data ringkas untuk pendaftaran 1 warga:
+- Ambil "no_kk" 16 digit dari header Kartu Keluarga (KK).
+- Ambil "nik" 16 digit, "full_name", "address" (jalan/dusun/blok tanpa provinsi/kab/kec), dan "rt_rw" dari KTP (gunakan KK hanya sebagai cadangan jika alamat/RT-RW di KTP kurang jelas).
+- WAJIB isi "doc_type": "KTP_KK" dan "family_members": [] (jangan membaca seluruh tabel anggota KK).
+Output HANYA JSON valid:
+{
+  "doc_type": "KTP_KK",
+  "no_kk": "16 digit dari KK",
+  "nik": "16 digit dari KTP",
+  "full_name": "NAMA LENGKAP DARI KTP",
+  "rt_rw": "RT xxx / RW xxx",
+  "address": "JL. / DUSUN / BLOK (tanpa provinsi/kab/kec)",
+  "family_members": []
+}`;
+
 const BASE64_IMAGE_DATA_URL_REGEX =
   /^data:image\/(jpeg|png|webp);base64,[A-Za-z0-9+/=]+$/;
 
@@ -82,7 +98,7 @@ export function isValidBase64ImageDataUrl(raw: string): boolean {
   return BASE64_IMAGE_DATA_URL_REGEX.test(raw);
 }
 
-/** Returns adaptive canvas resize & JPEG quality ladder for KTP vs A4 KK scans. */
+/** Returns adaptive canvas resize & JPEG quality ladder for KTP, combined KTP+KK, or A4 KK scans. */
 export function buildCanvasEncodeLadder(
   scanType: VisionScanDocumentType,
 ): { maxDimension: number; quality: number }[] {
@@ -94,6 +110,15 @@ export function buildCanvasEncodeLadder(
       { maxDimension: 1280, quality: 0.72 },
       { maxDimension: 1000, quality: 0.62 },
       { maxDimension: 800, quality: 0.5 },
+    ];
+  }
+  if (scanType === "ktp_kk") {
+    return [
+      { maxDimension: 1400, quality: 0.86 },
+      { maxDimension: 1400, quality: 0.74 },
+      { maxDimension: 1280, quality: 0.68 },
+      { maxDimension: 1080, quality: 0.62 },
+      { maxDimension: 900, quality: 0.55 },
     ];
   }
   return [
@@ -144,6 +169,7 @@ type RawVisionFamilyMember = {
  * existing tenant `beneficiaries` rows without exposing any other KK's full number.
  */
 export function classifyScannedIdentityDocument(input: {
+  scanType?: VisionScanDocumentType;
   rawDocType: unknown;
   rawNik: unknown;
   rawNoKk: unknown;
@@ -153,7 +179,7 @@ export function classifyScannedIdentityDocument(input: {
   rawFamilyMembers: unknown;
   existingNoKkByNik: ReadonlyMap<string, string | null>;
 }): {
-  docType: "KTP" | "KK";
+  docType: "KTP" | "KK" | "KTP_KK";
   noKk: string;
   nik: string;
   fullName: string;
@@ -189,14 +215,47 @@ export function classifyScannedIdentityDocument(input: {
   const normalizedRawDocType = String(input.rawDocType ?? "")
     .trim()
     .toUpperCase();
-  const docType: "KTP" | "KK" =
-    normalizedRawDocType === "KK" || dedupedMembers.length > 1 ? "KK" : "KTP";
+  const isCombined =
+    input.scanType === "ktp_kk" || normalizedRawDocType === "KTP_KK";
+  const docType: "KTP" | "KK" | "KTP_KK" = isCombined
+    ? "KTP_KK"
+    : normalizedRawDocType === "KK" || dedupedMembers.length > 1
+      ? "KK"
+      : "KTP";
 
   const parsedNik = cleanDigits(input.rawNik).slice(0, 16);
   const parsedNoKk = cleanDigits(input.rawNoKk).slice(0, 16);
   const parsedFullName = toCleanText(input.rawFullName, 120).toUpperCase();
   const rtRw = toCleanText(input.rawRtRw, 40).toUpperCase();
   const address = toCleanText(input.rawAddress, 200);
+
+  if (docType === "KTP_KK") {
+    const firstMember = dedupedMembers[0];
+    const nik = parsedNik || firstMember?.nik || "";
+    const fullName = parsedFullName || firstMember?.fullName || "";
+    const hasRecord = nik ? input.existingNoKkByNik.has(nik) : false;
+    const existingNoKk = nik ? (input.existingNoKkByNik.get(nik) ?? null) : null;
+    const hasValidExistingKk = isValidNoKk(existingNoKk);
+
+    return {
+      docType: "KTP_KK",
+      noKk: isValidNoKk(parsedNoKk)
+        ? parsedNoKk
+        : hasValidExistingKk
+          ? existingNoKk
+          : "",
+      nik,
+      fullName,
+      rtRw,
+      address,
+      familyMembers: [],
+      existingNikStatus: !hasRecord
+        ? "new"
+        : hasValidExistingKk
+          ? "valid_kk"
+          : "ktp_only",
+    };
+  }
 
   if (docType === "KTP") {
     const firstMember = dedupedMembers[0];
@@ -288,11 +347,14 @@ export function buildVisionOpenRouterRequestBody(input: {
   const ktpModel = input.configuredModel?.trim() || DEFAULT_VISION_MODEL;
   const kkPrimaryModel = input.configuredKkModel?.trim() || ktpModel;
   const isKk = input.scanType === "kk";
+  const isCombined = input.scanType === "ktp_kk";
   const model = isKk ? kkPrimaryModel : ktpModel;
 
-  const promptText = isKk
-    ? `Dokumen ini dipilih sebagai Kartu Keluarga (KK). Baca no_kk 16 digit dan seluruh baris anggota di tabel secara teliti tanpa terlewat.\n${IDENTITY_DOCUMENT_PROMPT}`
-    : IDENTITY_DOCUMENT_PROMPT;
+  const promptText = isCombined
+    ? KTP_KK_COMBINED_PROMPT
+    : isKk
+      ? `Dokumen ini dipilih sebagai Kartu Keluarga (KK). Baca no_kk 16 digit dan seluruh baris anggota di tabel secara teliti tanpa terlewat.\n${IDENTITY_DOCUMENT_PROMPT}`
+      : IDENTITY_DOCUMENT_PROMPT;
 
   const kkModels = isKk
     ? [...new Set([kkPrimaryModel, ...VISION_KK_FALLBACK_MODELS])]
@@ -302,7 +364,7 @@ export function buildVisionOpenRouterRequestBody(input: {
     model,
     ...(kkModels ? { models: kkModels } : {}),
     temperature: 0,
-    max_tokens: isKk ? 1500 : 800,
+    max_tokens: isKk ? 1500 : isCombined ? 700 : 800,
     provider: { data_collection: "deny" as const, zdr: true as const },
     messages: [
       {
@@ -313,7 +375,7 @@ export function buildVisionOpenRouterRequestBody(input: {
             type: "image_url" as const,
             image_url: {
               url: input.base64Image,
-              detail: isKk ? ("high" as const) : ("auto" as const),
+              detail: isKk || isCombined ? ("high" as const) : ("auto" as const),
             },
           },
         ],

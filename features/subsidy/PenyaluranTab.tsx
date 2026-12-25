@@ -75,6 +75,9 @@ export function PenyaluranTab({
   const [errorMessage, setErrorMessage] = useState("");
 
   const [queueOpen, setQueueOpen] = useState(pendingMapTransactions.length > 0);
+  const [focusRecapMode, setFocusRecapMode] = useState(false);
+  const [focusIndex, setFocusIndex] = useState(0);
+  const [focusCopiedTxId, setFocusCopiedTxId] = useState<string | null>(null);
   const [syncingTxId, setSyncingTxId] = useState<string | null>(null);
   const [queueCopiedId, setQueueCopiedId] = useState<string | null>(null);
   const [queueError, setQueueError] = useState("");
@@ -231,12 +234,23 @@ export function PenyaluranTab({
         setQueueError(res.message);
         return;
       }
+      setFocusCopiedTxId((current) => (current === tx.id ? null : current));
       onTransactionSuccess(res.message);
     } catch {
       setQueueError("Gagal menandai transaksi selesai input MAP.");
     } finally {
       setSyncingTxId(null);
     }
+  }
+
+  async function handleFocusCopyNik(tx: PendingMapTransactionItem) {
+    setQueueError("");
+    const ok = await copyTextToClipboard(tx.nik);
+    if (!ok) {
+      setQueueError("Tidak dapat menyalin NIK otomatis. Salin manual.");
+      return;
+    }
+    setFocusCopiedTxId(tx.id);
   }
 
   if (activeBatches.length === 0) {
@@ -336,50 +350,128 @@ export function PenyaluranTab({
                 Tidak ada antrean transaksi yang belum diinput ke MAP.
               </p>
             ) : (
-              <ul className="space-y-2.5">
-                {pendingMapTransactions.map((tx) => {
-                  const isCopied = queueCopiedId === tx.id;
-                  const isSyncing = syncingTxId === tx.id;
-                  return (
-                    <li
-                      className="flex flex-col gap-3 rounded-2xl border border-amber-200 bg-amber-50/50 p-3.5 sm:flex-row sm:items-center sm:justify-between"
-                      key={tx.id}
-                    >
-                      <div className="min-w-0">
-                        <p className="truncate text-sm font-bold text-ink">
-                          {tx.fullName}
-                        </p>
-                        <p className="mt-0.5 text-xs text-ink-muted">
-                          <span className="font-mono font-semibold text-ink">
-                            {tx.nik}
-                          </span>{" "}
-                          • {tx.quantity} {tx.unit} {tx.commodityName}
-                        </p>
-                        <p className="mt-0.5 text-[11px] text-ink-muted">
-                          {formatDateTimeIndonesia(tx.createdAt, timezone)}
-                        </p>
-                      </div>
+              <div className="space-y-3">
+                <div className="flex items-center justify-between gap-2">
+                  <p className="text-[11px] text-ink-muted">
+                    Tips: buka 1 tab MAP saja di awal, lalu geser tab di HP.
+                  </p>
+                  <button
+                    className={`inline-flex h-9 shrink-0 items-center justify-center rounded-full px-3.5 text-xs font-bold transition-colors ${
+                      focusRecapMode
+                        ? "bg-field text-ink hover:bg-field-hover"
+                        : "bg-brand-soft text-brand hover:bg-brand-soft-hover"
+                    }`}
+                    onClick={() => {
+                      setFocusRecapMode((prev) => !prev);
+                      setFocusIndex(0);
+                      setFocusCopiedTxId(null);
+                    }}
+                    type="button"
+                  >
+                    {focusRecapMode ? "Lihat Daftar" : "Rekap Cepat"}
+                  </button>
+                </div>
 
-                      <div className="flex flex-wrap items-center gap-2 sm:shrink-0">
-                        <button
-                          className={`inline-flex h-11 items-center justify-center gap-1.5 rounded-full px-3.5 text-xs font-bold transition-colors ${
-                            isCopied
-                              ? "bg-emerald-600 text-white"
-                              : "bg-surface text-ink ring-1 ring-line hover:bg-field-hover"
-                          }`}
-                          onClick={() => handleQueueCopyNik(tx)}
-                          type="button"
-                        >
-                          {isCopied ? (
-                            <Check aria-hidden="true" className="h-3.5 w-3.5" />
-                          ) : (
-                            <Copy aria-hidden="true" className="h-3.5 w-3.5" />
-                          )}
-                          <span>{isCopied ? "Disalin" : "Salin NIK"}</span>
-                        </button>
+                {focusRecapMode ? (
+                  (() => {
+                    const safeIndex = focusIndex % pendingMapTransactions.length;
+                    const currentTx = pendingMapTransactions[safeIndex]!;
+                    const isCopied = focusCopiedTxId === currentTx.id;
+                    const isSyncing = syncingTxId === currentTx.id;
+                    return (
+                      <div className="space-y-3.5 rounded-2xl border border-line bg-surface p-4 shadow-card-sm">
+                        <div className="flex items-center justify-between gap-2">
+                          <span className="inline-flex items-center rounded-full bg-amber-100 px-2.5 py-1 text-[11px] font-extrabold tabular-nums text-amber-900">
+                            Antrean {safeIndex + 1} dari{" "}
+                            {pendingMapTransactions.length}
+                          </span>
+                          <div className="flex items-center gap-2">
+                            <span className="text-[11px] text-ink-muted">
+                              {formatDateTimeIndonesia(
+                                currentTx.createdAt,
+                                timezone,
+                              )}
+                            </span>
+                            {pendingMapTransactions.length > 1 ? (
+                              <button
+                                className="inline-flex h-8 items-center rounded-full bg-field px-3 text-xs font-bold text-ink hover:bg-field-hover"
+                                onClick={() => {
+                                  setFocusIndex(
+                                    (prev) =>
+                                      (prev + 1) %
+                                      pendingMapTransactions.length,
+                                  );
+                                  setFocusCopiedTxId(null);
+                                }}
+                                type="button"
+                              >
+                                Lewati
+                              </button>
+                            ) : null}
+                          </div>
+                        </div>
+
+                        <div>
+                          <p className="text-base font-extrabold text-ink">
+                            {currentTx.fullName}
+                          </p>
+                          <p className="mt-0.5 text-xs font-medium text-ink-muted">
+                            {currentTx.quantity} {currentTx.unit} •{" "}
+                            {currentTx.commodityName}
+                          </p>
+                        </div>
+
+                        <div className="rounded-2xl bg-field px-3.5 py-2.5">
+                          <span className="block text-[10px] font-bold uppercase tracking-wider text-ink-muted">
+                            NIK Warga
+                          </span>
+                          <span className="mt-0.5 block select-all font-mono text-base font-bold tracking-wider text-ink">
+                            {currentTx.nik}
+                          </span>
+                        </div>
+
+                        <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
+                          <button
+                            className={`inline-flex h-12 w-full items-center justify-center gap-2 rounded-full px-5 text-sm font-bold transition-colors ${
+                              isCopied
+                                ? "bg-emerald-600 text-white"
+                                : "bg-field text-ink hover:bg-field-hover"
+                            }`}
+                            onClick={() => void handleFocusCopyNik(currentTx)}
+                            type="button"
+                          >
+                            {isCopied ? (
+                              <Check aria-hidden="true" className="h-4 w-4" />
+                            ) : (
+                              <Copy aria-hidden="true" className="h-4 w-4" />
+                            )}
+                            <span>
+                              {isCopied
+                                ? "NIK Disalin — Input di MAP"
+                                : "Salin NIK"}
+                            </span>
+                          </button>
+
+                          <button
+                            className="inline-flex h-12 w-full items-center justify-center gap-2 rounded-full bg-brand px-5 text-sm font-bold text-white shadow-cta transition-colors hover:bg-brand-hover disabled:opacity-60"
+                            disabled={isSyncing}
+                            onClick={() => void handleMarkMapSynced(currentTx)}
+                            type="button"
+                          >
+                            {isSyncing ? (
+                              <LoaderCircle
+                                aria-hidden="true"
+                                className="h-4 w-4 animate-spin"
+                              />
+                            ) : (
+                              <Check aria-hidden="true" className="h-4 w-4" />
+                            )}
+                            <span>Selesai &amp; Lanjut</span>
+                          </button>
+                        </div>
 
                         <a
-                          className="inline-flex h-11 items-center justify-center gap-1.5 rounded-full bg-brand-soft px-3.5 text-xs font-bold text-brand transition-colors hover:bg-brand-soft-hover"
+                          className="inline-flex h-10 w-full items-center justify-center gap-1.5 rounded-full bg-brand-soft px-4 text-xs font-bold text-brand transition-colors hover:bg-brand-soft-hover"
                           href={MAP_PERTAMINA_URL}
                           rel="noopener noreferrer"
                           target="_blank"
@@ -388,30 +480,90 @@ export function PenyaluranTab({
                             aria-hidden="true"
                             className="h-3.5 w-3.5"
                           />
-                          <span>Buka MAP</span>
+                          <span>Buka MAP Pertamina</span>
                         </a>
-
-                        <button
-                          className="inline-flex h-11 items-center justify-center gap-1.5 rounded-full bg-emerald-600 px-4 text-xs font-bold text-white transition-colors hover:bg-emerald-700 disabled:opacity-60"
-                          disabled={isSyncing}
-                          onClick={() => handleMarkMapSynced(tx)}
-                          type="button"
-                        >
-                          {isSyncing ? (
-                            <LoaderCircle
-                              aria-hidden="true"
-                              className="h-3.5 w-3.5 animate-spin"
-                            />
-                          ) : (
-                            <Check aria-hidden="true" className="h-3.5 w-3.5" />
-                          )}
-                          <span>Selesai MAP</span>
-                        </button>
                       </div>
-                    </li>
-                  );
-                })}
-              </ul>
+                    );
+                  })()
+                ) : (
+                  <ul className="space-y-2.5">
+                    {pendingMapTransactions.map((tx) => {
+                      const isCopied = queueCopiedId === tx.id;
+                      const isSyncing = syncingTxId === tx.id;
+                      return (
+                        <li
+                          className="flex flex-col gap-3 rounded-2xl border border-amber-200 bg-amber-50/50 p-3.5 sm:flex-row sm:items-center sm:justify-between"
+                          key={tx.id}
+                        >
+                          <div className="min-w-0">
+                            <p className="truncate text-sm font-bold text-ink">
+                              {tx.fullName}
+                            </p>
+                            <p className="mt-0.5 text-xs text-ink-muted">
+                              <span className="font-mono font-semibold text-ink">
+                                {tx.nik}
+                              </span>{" "}
+                              • {tx.quantity} {tx.unit} {tx.commodityName}
+                            </p>
+                            <p className="mt-0.5 text-[11px] text-ink-muted">
+                              {formatDateTimeIndonesia(tx.createdAt, timezone)}
+                            </p>
+                          </div>
+
+                          <div className="flex flex-wrap items-center gap-2 sm:shrink-0">
+                            <button
+                              className={`inline-flex h-11 items-center justify-center gap-1.5 rounded-full px-3.5 text-xs font-bold transition-colors ${
+                                isCopied
+                                  ? "bg-emerald-600 text-white"
+                                  : "bg-surface text-ink ring-1 ring-line hover:bg-field-hover"
+                              }`}
+                              onClick={() => handleQueueCopyNik(tx)}
+                              type="button"
+                            >
+                              {isCopied ? (
+                                <Check aria-hidden="true" className="h-3.5 w-3.5" />
+                              ) : (
+                                <Copy aria-hidden="true" className="h-3.5 w-3.5" />
+                              )}
+                              <span>{isCopied ? "Disalin" : "Salin NIK"}</span>
+                            </button>
+
+                            <a
+                              className="inline-flex h-11 items-center justify-center gap-1.5 rounded-full bg-brand-soft px-3.5 text-xs font-bold text-brand transition-colors hover:bg-brand-soft-hover"
+                              href={MAP_PERTAMINA_URL}
+                              rel="noopener noreferrer"
+                              target="_blank"
+                            >
+                              <ExternalLink
+                                aria-hidden="true"
+                                className="h-3.5 w-3.5"
+                              />
+                              <span>Buka MAP</span>
+                            </a>
+
+                            <button
+                              className="inline-flex h-11 items-center justify-center gap-1.5 rounded-full bg-emerald-600 px-4 text-xs font-bold text-white transition-colors hover:bg-emerald-700 disabled:opacity-60"
+                              disabled={isSyncing}
+                              onClick={() => handleMarkMapSynced(tx)}
+                              type="button"
+                            >
+                              {isSyncing ? (
+                                <LoaderCircle
+                                  aria-hidden="true"
+                                  className="h-3.5 w-3.5 animate-spin"
+                                />
+                              ) : (
+                                <Check aria-hidden="true" className="h-3.5 w-3.5" />
+                              )}
+                              <span>Selesai MAP</span>
+                            </button>
+                          </div>
+                        </li>
+                      );
+                    })}
+                  </ul>
+                )}
+              </div>
             )}
           </div>
         ) : null}
@@ -763,6 +915,7 @@ export function PenyaluranTab({
             {isMapEnabled ? (
               <MapCompanionPanel
                 beneficiary={selectedBeneficiary}
+                key={selectedBeneficiary.id}
                 mapConfirmed={mapConfirmed}
                 onEditBeneficiary={
                   onEditBeneficiary

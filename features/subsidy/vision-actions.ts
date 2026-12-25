@@ -62,7 +62,8 @@ export async function scanIdentityDocumentAction(
 
   const base64Image = getFormString(formData, "base64Image");
   const rawDocType = getFormString(formData, "documentType").trim().toLowerCase();
-  const scanType: VisionScanDocumentType = rawDocType === "kk" ? "kk" : "ktp";
+  const scanType: VisionScanDocumentType =
+    rawDocType === "kk" ? "kk" : rawDocType === "ktp_kk" ? "ktp_kk" : "ktp";
 
   if (!isValidBase64ImageDataUrl(base64Image)) {
     return {
@@ -110,7 +111,10 @@ export async function scanIdentityDocumentAction(
       koperasiId,
       delta: -1,
       entryType: "SCAN_USAGE",
-      note: `AI Scan ${scanType.toUpperCase()}`,
+      note:
+        scanType === "ktp_kk"
+          ? "AI Scan KTP+KK"
+          : `AI Scan ${scanType.toUpperCase()}`,
       actorUserId: userId,
       actorEmail: userEmail,
     }),
@@ -279,6 +283,7 @@ export async function scanIdentityDocumentAction(
   revalidateCreditPaths(slug);
 
   const classified = classifyScannedIdentityDocument({
+    scanType,
     rawDocType: parsed.doc_type,
     rawNik: parsed.nik,
     rawNoKk: parsed.no_kk,
@@ -300,7 +305,10 @@ export async function scanIdentityDocumentAction(
 
   let message = "Dokumen berhasil dipindai.";
 
-  if (classified.docType === "KK") {
+  if (classified.docType === "KTP_KK") {
+    message =
+      "Scan KTP + KK berhasil (1 kredit). Periksa NIK, No. KK, nama, dan alamat sebelum menyimpan.";
+  } else if (classified.docType === "KK") {
     const upgradeCount = classified.familyMembers.filter(
       (m) => m.kkStatus === "ktp_only",
     ).length;

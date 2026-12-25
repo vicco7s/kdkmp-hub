@@ -47,10 +47,12 @@ describe("isValidBase64ImageDataUrl & buildCanvasEncodeLadder", () => {
     assert.equal(isValidBase64ImageDataUrl(""), false);
   });
 
-  it("keeps KK resolution higher than KTP resolution at step 0", () => {
+  it("keeps KK resolution higher than KTP+KK and KTP at step 0", () => {
     const ktp = buildCanvasEncodeLadder("ktp");
+    const ktpKk = buildCanvasEncodeLadder("ktp_kk");
     const kk = buildCanvasEncodeLadder("kk");
-    assert.ok((kk[0]?.maxDimension ?? 0) > (ktp[0]?.maxDimension ?? 0));
+    assert.ok((kk[0]?.maxDimension ?? 0) > (ktpKk[0]?.maxDimension ?? 0));
+    assert.ok((ktpKk[0]?.maxDimension ?? 0) > (ktp[0]?.maxDimension ?? 0));
   });
 });
 
@@ -114,6 +116,35 @@ describe("classifyScannedIdentityDocument", () => {
     });
     assert.equal(resValidKk.existingNikStatus, "valid_kk");
     assert.equal(resValidKk.noKk, "6305049999888877");
+  });
+
+  it("extracts concise KTP+KK fields with empty familyMembers and NIK status", () => {
+    const existing = new Map<string, string | null>([
+      ["6305047777777777", "0000077777777777"],
+    ]);
+
+    const res = classifyScannedIdentityDocument({
+      scanType: "ktp_kk",
+      rawDocType: "KTP_KK",
+      rawNik: "6305047777777777",
+      rawNoKk: "6305049999888877",
+      rawFullName: "sri wahyuni",
+      rawRtRw: "rt 003 / rw 002",
+      rawAddress: "  JL. MERPATI  NO. 9 ",
+      rawFamilyMembers: [
+        { nik: "6305041111111111", full_name: "ANAK", hubungan: "Anak" },
+      ],
+      existingNoKkByNik: existing,
+    });
+
+    assert.equal(res.docType, "KTP_KK");
+    assert.equal(res.noKk, "6305049999888877");
+    assert.equal(res.nik, "6305047777777777");
+    assert.equal(res.fullName, "SRI WAHYUNI");
+    assert.equal(res.rtRw, "RT 003 / RW 002");
+    assert.equal(res.address, "JL. MERPATI NO. 9");
+    assert.deepEqual(res.familyMembers, []);
+    assert.equal(res.existingNikStatus, "ktp_only");
   });
 
   it("sorts KK members and protects members belonging to another valid KK", () => {
@@ -181,6 +212,14 @@ describe("buildVisionOpenRouterRequestBody & cooldown", () => {
     assert.equal(kkBody.max_tokens, 1500);
     assert.equal(kkBody.messages[0]?.content[1]?.image_url?.detail, "high");
     assert.ok(Array.isArray(kkBody.models) && kkBody.models.length >= 2);
+    const ktpKkBody = buildVisionOpenRouterRequestBody({
+      scanType: "ktp_kk",
+      base64Image: "data:image/jpeg;base64,CCCC",
+      configuredModel: "qwen/qwen3-vl-30b-a3b-instruct",
+    });
+    assert.deepEqual(ktpKkBody.provider, { data_collection: "deny", zdr: true });
+    assert.equal(ktpKkBody.max_tokens, 700);
+    assert.equal(ktpKkBody.messages[0]?.content[1]?.image_url?.detail, "high");
     assert.ok(IDENTITY_DOCUMENT_PROMPT.includes('"address"'));
   });
 
