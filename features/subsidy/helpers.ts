@@ -644,3 +644,60 @@ export function validateFamilyBulkInput(input: {
 
   return { ok: true, category: input.category };
 }
+
+/**
+ * Builds the inclusive-start / exclusive-end UTC ISO bounds for the rolling 7-day
+ * cooldown window (`[today - 6 days 00:00, tomorrow 00:00)`) in the KDKMP timezone.
+ * Example: a tx on 20 Des is inside the window through 26 Des 23:59 local time,
+ * and drops out starting 27 Des 00:00 local time.
+ */
+export function buildRollingSevenDayBoundsIso(
+  tz: KoperasiTimezone,
+  now: Date = new Date(),
+): { windowStartIso: string; windowEndIso: string } {
+  const offsetMs = getTimezoneOffsetHours(tz) * 60 * 60 * 1000;
+  const localNow = new Date(now.getTime() + offsetMs);
+  const year = localNow.getUTCFullYear();
+  const month = localNow.getUTCMonth();
+  const day = localNow.getUTCDate();
+
+  const windowStartMs = Date.UTC(year, month, day - 6, 0, 0, 0, 0) - offsetMs;
+  const windowEndMs = Date.UTC(year, month, day + 1, 0, 0, 0, 0) - offsetMs;
+
+  return {
+    windowStartIso: new Date(windowStartMs).toISOString(),
+    windowEndIso: new Date(windowEndMs).toISOString(),
+  };
+}
+
+/**
+ * Formats the date when a 7-day cooldown expires (`oldestTx local calendar day + 7 days`)
+ * as e.g. `"27 Des 2026"` in the KDKMP timezone.
+ */
+export function computeCooldownNextAvailableLabel(
+  oldestTxIsoInWindow: string | Date | null | undefined,
+  tz: KoperasiTimezone,
+): string | null {
+  if (!oldestTxIsoInWindow) return null;
+  const date =
+    oldestTxIsoInWindow instanceof Date
+      ? oldestTxIsoInWindow
+      : new Date(oldestTxIsoInWindow);
+  if (Number.isNaN(date.getTime())) return null;
+
+  const offsetMs = getTimezoneOffsetHours(tz) * 60 * 60 * 1000;
+  const localTx = new Date(date.getTime() + offsetMs);
+  const nextDate = new Date(
+    Date.UTC(
+      localTx.getUTCFullYear(),
+      localTx.getUTCMonth(),
+      localTx.getUTCDate() + 7,
+      0,
+      0,
+      0,
+      0,
+    ),
+  );
+  const monthName = ID_MONTH_NAMES[nextDate.getUTCMonth()] ?? "";
+  return `${nextDate.getUTCDate()} ${monthName} ${nextDate.getUTCFullYear()}`;
+}

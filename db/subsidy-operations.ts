@@ -1,6 +1,8 @@
 import { and, asc, eq, gte, inArray, isNull, lt, ne, sql } from "drizzle-orm";
 import {
   buildMonthRangeBoundsIso,
+  buildRollingSevenDayBoundsIso,
+  computeCooldownNextAvailableLabel,
   evaluateMapAndKkGate,
   resolveEffectiveQuota,
   resolveMonthlyQuota,
@@ -12,6 +14,7 @@ import {
   beneficiaries,
   commodities,
   type MapSyncStatus,
+  type QuotaPeriod,
   stockBatches,
   subsidyTransactions,
 } from "./schema.ts";
@@ -25,6 +28,7 @@ export type DefaultCommoditySeed = {
   umkmMaxQuota: number;
   rtMonthlyQuota: number | null;
   umkmMonthlyQuota: number | null;
+  quotaPeriod: QuotaPeriod;
   requireOfficialKk: boolean;
   enableMapCompanion: boolean;
 };
@@ -39,6 +43,7 @@ export const DEFAULT_KOPERASI_COMMODITIES: readonly DefaultCommoditySeed[] = [
     umkmMaxQuota: 3,
     rtMonthlyQuota: 4,
     umkmMonthlyQuota: 16,
+    quotaPeriod: "rolling_7d",
     requireOfficialKk: true,
     enableMapCompanion: true,
   },
@@ -51,6 +56,7 @@ export const DEFAULT_KOPERASI_COMMODITIES: readonly DefaultCommoditySeed[] = [
     umkmMaxQuota: 4,
     rtMonthlyQuota: null,
     umkmMonthlyQuota: null,
+    quotaPeriod: "rolling_7d",
     requireOfficialKk: false,
     enableMapCompanion: false,
   },
@@ -63,6 +69,7 @@ export const DEFAULT_KOPERASI_COMMODITIES: readonly DefaultCommoditySeed[] = [
     umkmMaxQuota: 4,
     rtMonthlyQuota: null,
     umkmMonthlyQuota: null,
+    quotaPeriod: "rolling_7d",
     requireOfficialKk: false,
     enableMapCompanion: false,
   },
@@ -75,6 +82,7 @@ export const DEFAULT_KOPERASI_COMMODITIES: readonly DefaultCommoditySeed[] = [
     umkmMaxQuota: 5,
     rtMonthlyQuota: null,
     umkmMonthlyQuota: null,
+    quotaPeriod: "rolling_7d",
     requireOfficialKk: false,
     enableMapCompanion: false,
   },
@@ -118,6 +126,7 @@ export async function ensureDefaultCommoditiesForKoperasi(
         umkmMaxQuota: item.umkmMaxQuota,
         rtMonthlyQuota: item.rtMonthlyQuota,
         umkmMonthlyQuota: item.umkmMonthlyQuota,
+        quotaPeriod: item.quotaPeriod,
         requireOfficialKk: item.requireOfficialKk,
         enableMapCompanion: item.enableMapCompanion,
         isActive: true,
@@ -220,6 +229,7 @@ export async function processSubsidyTransactionTx(
       umkmMaxQuota: commodities.umkmMaxQuota,
       rtMonthlyQuota: commodities.rtMonthlyQuota,
       umkmMonthlyQuota: commodities.umkmMonthlyQuota,
+      quotaPeriod: commodities.quotaPeriod,
       requireOfficialKk: commodities.requireOfficialKk,
       enableMapCompanion: commodities.enableMapCompanion,
     })
@@ -300,27 +310,67 @@ export async function processSubsidyTransactionTx(
     rtMonthlyQuota: commodity.rtMonthlyQuota,
     umkmMonthlyQuota: commodity.umkmMonthlyQuota,
   });
+  const tz = input.koperasiTimezone ?? "Asia/Makassar";
   const monthBounds =
-    maxMonthlyQuota !== null
-      ? buildMonthRangeBoundsIso(input.koperasiTimezone ?? "Asia/Makassar")
+    maxMonthlyQuota !== null ? buildMonthRangeBoundsIso(tz) : null;
+  const rollingBounds =
+    commodity.quotaPeriod === "rolling_7d"
+      ? buildRollingSevenDayBoundsIso(tz)
       : null;
 
   if (batch.quotaMode === "per_ktp") {
-    const [usageRow] = await tx
-      .select({
-        used: sql<number>`COALESCE(SUM(${subsidyTransactions.quantity}), 0)::integer`,
-      })
-      .from(subsidyTransactions)
-      .where(
-        and(
-          eq(subsidyTransactions.koperasiId, input.koperasiId),
-          eq(subsidyTransactions.batchId, batch.id),
-          eq(subsidyTransactions.beneficiaryId, beneficiary.id),
-          isNull(subsidyTransactions.voidedAt),
-        ),
-      );
+    let usedInBatch = 0;
+    let earliestTxAt: Date | string | null = null;
 
-    const usedInBatch = Number(usageRow?.used ?? 0);
+    if (commodity.quotaPeriod === "rolling_7d" && rollingBounds) {
+      const [usageRow] = await tx
+        .select({
+          used: sql<number>`COALESCE(SUM(${subsidyTransactions.quantity}), 0)::integer`,
+          earliest: sql<string | null>`MIN(${subsidyTransactions.createdAt})`,
+        })
+        .from(subsidyTransactions)
+        .innerJoin(
+          stockBatches,
+          and(
+            eq(stockBatches.id, subsidyTransactions.batchId),
+            eq(stockBatches.koperasiId, input.koperasiId),
+          ),
+        )
+        .where(
+          and(
+            eq(subsidyTransactions.koperasiId, input.koperasiId),
+            eq(stockBatches.commodityId, batch.commodityId),
+            eq(subsidyTransactions.beneficiaryId, beneficiary.id),
+            gte(
+              subsidyTransactions.createdAt,
+              new Date(rollingBounds.windowStartIso),
+            ),
+            lt(
+              subsidyTransactions.createdAt,
+              new Date(rollingBounds.windowEndIso),
+            ),
+            isNull(subsidyTransactions.voidedAt),
+          ),
+        );
+      usedInBatch = Number(usageRow?.used ?? 0);
+      earliestTxAt = usageRow?.earliest ?? null;
+    } else {
+      const [usageRow] = await tx
+        .select({
+          used: sql<number>`COALESCE(SUM(${subsidyTransactions.quantity}), 0)::integer`,
+        })
+        .from(subsidyTransactions)
+        .where(
+          and(
+            eq(subsidyTransactions.koperasiId, input.koperasiId),
+            eq(subsidyTransactions.batchId, batch.id),
+            eq(subsidyTransactions.beneficiaryId, beneficiary.id),
+            isNull(subsidyTransactions.voidedAt),
+          ),
+        );
+      usedInBatch = Number(usageRow?.used ?? 0);
+    }
+
     let usedInMonth = 0;
 
     if (maxMonthlyQuota !== null && monthBounds) {
@@ -363,13 +413,24 @@ export async function processSubsidyTransactionTx(
     });
 
     if (input.quantity > effective.effectiveRemaining) {
+      if (effective.limitedBy === "month" && maxMonthlyQuota !== null && monthBounds) {
+        return {
+          ok: false,
+          message: `Kuota bulanan KTP tidak mencukupi. ${beneficiary.fullName} sudah mengambil ${usedInMonth}/${maxMonthlyQuota} ${commodity.unit} pada bulan ${monthBounds.monthLabel} (sisa bulan ${effective.remainingMonth} ${commodity.unit}, sisa periode ${effective.remainingBatch} ${commodity.unit}).`,
+        };
+      }
+      if (commodity.quotaPeriod === "rolling_7d") {
+        const nextLabel = computeCooldownNextAvailableLabel(earliestTxAt, tz);
+        const monthNote =
+          maxMonthlyQuota !== null
+            ? ` (sisa bulan ${effective.remainingMonth} ${commodity.unit})`
+            : "";
+        return {
+          ok: false,
+          message: `Kuota 7 hari KTP habis (${usedInBatch}/${maxQuota} ${commodity.unit})${monthNote}.${nextLabel ? ` Bisa ambil lagi mulai ${nextLabel}.` : ""}`,
+        };
+      }
       if (maxMonthlyQuota !== null && monthBounds) {
-        if (effective.limitedBy === "month") {
-          return {
-            ok: false,
-            message: `Kuota bulanan KTP tidak mencukupi. ${beneficiary.fullName} sudah mengambil ${usedInMonth}/${maxMonthlyQuota} ${commodity.unit} pada bulan ${monthBounds.monthLabel} (sisa bulan ${effective.remainingMonth} ${commodity.unit}, sisa batch ${effective.remainingBatch} ${commodity.unit}).`,
-          };
-        }
         return {
           ok: false,
           message: `Kuota KTP tidak mencukupi. ${beneficiary.fullName} sudah mengambil ${usedInBatch}/${maxQuota} ${commodity.unit} pada batch ini (sisa batch ${effective.remainingBatch} ${commodity.unit}, sisa bulan ${effective.remainingMonth} ${commodity.unit}).`,
@@ -418,21 +479,58 @@ export async function processSubsidyTransactionTx(
       .for("update");
 
     const familyIds = familyMembers.map((member) => member.id);
-    const [usageRow] = await tx
-      .select({
-        used: sql<number>`COALESCE(SUM(${subsidyTransactions.quantity}), 0)::integer`,
-      })
-      .from(subsidyTransactions)
-      .where(
-        and(
-          eq(subsidyTransactions.koperasiId, input.koperasiId),
-          eq(subsidyTransactions.batchId, batch.id),
-          inArray(subsidyTransactions.beneficiaryId, familyIds),
-          isNull(subsidyTransactions.voidedAt),
-        ),
-      );
+    let familyUsed = 0;
+    let earliestTxAt: Date | string | null = null;
 
-    const familyUsed = Number(usageRow?.used ?? 0);
+    if (commodity.quotaPeriod === "rolling_7d" && rollingBounds) {
+      const [usageRow] = await tx
+        .select({
+          used: sql<number>`COALESCE(SUM(${subsidyTransactions.quantity}), 0)::integer`,
+          earliest: sql<string | null>`MIN(${subsidyTransactions.createdAt})`,
+        })
+        .from(subsidyTransactions)
+        .innerJoin(
+          stockBatches,
+          and(
+            eq(stockBatches.id, subsidyTransactions.batchId),
+            eq(stockBatches.koperasiId, input.koperasiId),
+          ),
+        )
+        .where(
+          and(
+            eq(subsidyTransactions.koperasiId, input.koperasiId),
+            eq(stockBatches.commodityId, batch.commodityId),
+            inArray(subsidyTransactions.beneficiaryId, familyIds),
+            gte(
+              subsidyTransactions.createdAt,
+              new Date(rollingBounds.windowStartIso),
+            ),
+            lt(
+              subsidyTransactions.createdAt,
+              new Date(rollingBounds.windowEndIso),
+            ),
+            isNull(subsidyTransactions.voidedAt),
+          ),
+        );
+      familyUsed = Number(usageRow?.used ?? 0);
+      earliestTxAt = usageRow?.earliest ?? null;
+    } else {
+      const [usageRow] = await tx
+        .select({
+          used: sql<number>`COALESCE(SUM(${subsidyTransactions.quantity}), 0)::integer`,
+        })
+        .from(subsidyTransactions)
+        .where(
+          and(
+            eq(subsidyTransactions.koperasiId, input.koperasiId),
+            eq(subsidyTransactions.batchId, batch.id),
+            inArray(subsidyTransactions.beneficiaryId, familyIds),
+            isNull(subsidyTransactions.voidedAt),
+          ),
+        );
+      familyUsed = Number(usageRow?.used ?? 0);
+    }
+
     let familyUsedInMonth = 0;
 
     if (maxMonthlyQuota !== null && monthBounds) {
@@ -475,13 +573,24 @@ export async function processSubsidyTransactionTx(
     });
 
     if (input.quantity > effective.effectiveRemaining) {
+      if (effective.limitedBy === "month" && maxMonthlyQuota !== null && monthBounds) {
+        return {
+          ok: false,
+          message: `Kuota bulanan KK tidak mencukupi. Keluarga ini sudah mengambil ${familyUsedInMonth}/${maxMonthlyQuota} ${commodity.unit} pada bulan ${monthBounds.monthLabel} (sisa bulan ${effective.remainingMonth} ${commodity.unit}, sisa periode ${effective.remainingBatch} ${commodity.unit}).`,
+        };
+      }
+      if (commodity.quotaPeriod === "rolling_7d") {
+        const nextLabel = computeCooldownNextAvailableLabel(earliestTxAt, tz);
+        const monthNote =
+          maxMonthlyQuota !== null
+            ? ` (sisa bulan ${effective.remainingMonth} ${commodity.unit})`
+            : "";
+        return {
+          ok: false,
+          message: `Kuota 7 hari KK habis (${familyUsed}/${maxQuota} ${commodity.unit})${monthNote}.${nextLabel ? ` Bisa ambil lagi mulai ${nextLabel}.` : ""}`,
+        };
+      }
       if (maxMonthlyQuota !== null && monthBounds) {
-        if (effective.limitedBy === "month") {
-          return {
-            ok: false,
-            message: `Kuota bulanan KK tidak mencukupi. Keluarga ini sudah mengambil ${familyUsedInMonth}/${maxMonthlyQuota} ${commodity.unit} pada bulan ${monthBounds.monthLabel} (sisa bulan ${effective.remainingMonth} ${commodity.unit}, sisa batch ${effective.remainingBatch} ${commodity.unit}).`,
-          };
-        }
         return {
           ok: false,
           message: `Kuota KK tidak mencukupi. Keluarga ini sudah mengambil ${familyUsed}/${maxQuota} ${commodity.unit} pada batch ini (sisa batch ${effective.remainingBatch} ${commodity.unit}, sisa bulan ${effective.remainingMonth} ${commodity.unit}).`,

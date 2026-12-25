@@ -1,0 +1,2 @@
+ALTER TABLE "commodities" ADD COLUMN "quota_period" text DEFAULT 'rolling_7d' NOT NULL;--> statement-breakpoint
+ALTER TABLE "commodities" ADD CONSTRAINT "commodities_quota_period_check" CHECK ("commodities"."quota_period" IN ('rolling_7d', 'per_batch'));

@@ -39,7 +39,9 @@ import { consumeRateLimit } from "@/lib/security/rate-limit";
 import {
   buildDateRangeBoundsIso,
   buildMonthRangeBoundsIso,
+  buildRollingSevenDayBoundsIso,
   buildTempNoKk,
+  computeCooldownNextAvailableLabel,
   evaluateDuplicateKkConflict,
   isValidNoKk,
   normalizeCommodityCode,
@@ -223,6 +225,7 @@ export async function searchBeneficiariesForCashierAction(
       umkmMaxQuota: commodities.umkmMaxQuota,
       rtMonthlyQuota: commodities.rtMonthlyQuota,
       umkmMonthlyQuota: commodities.umkmMonthlyQuota,
+      quotaPeriod: commodities.quotaPeriod,
       requireOfficialKk: commodities.requireOfficialKk,
       enableMapCompanion: commodities.enableMapCompanion,
     })
@@ -258,6 +261,7 @@ export async function searchBeneficiariesForCashierAction(
           weeklyQuota: b.weeklyQuota,
           hasValidKk,
           quotaMode: "per_kk",
+          quotaPeriod: "rolling_7d",
           maxQuota: b.weeklyQuota,
           usedQuota: 0,
           remainingQuota: 0,
@@ -265,6 +269,7 @@ export async function searchBeneficiariesForCashierAction(
           usedInMonth: 0,
           remainingMonth: null,
           limitedBy: "none",
+          nextAvailableLabel: null,
           enableMapCompanion: false,
           requireOfficialKk: false,
           requiresOfficialKkBlocked: false,
@@ -287,28 +292,64 @@ export async function searchBeneficiariesForCashierAction(
   const hasAnyMonthlyQuota =
     (activeBatch.rtMonthlyQuota !== null && activeBatch.rtMonthlyQuota > 0) ||
     (activeBatch.umkmMonthlyQuota !== null && activeBatch.umkmMonthlyQuota > 0);
-  const monthBounds = hasAnyMonthlyQuota
-    ? buildMonthRangeBoundsIso(access.ctx.koperasi.timezone)
-    : null;
+  const tz = access.ctx.koperasi.timezone;
+  const monthBounds = hasAnyMonthlyQuota ? buildMonthRangeBoundsIso(tz) : null;
+  const rollingBounds =
+    activeBatch.quotaPeriod === "rolling_7d"
+      ? buildRollingSevenDayBoundsIso(tz)
+      : null;
 
   if (activeBatch.quotaMode === "per_ktp") {
     const ids = matched.map((b) => b.id);
     const [usageRows, monthUsageRows] = await Promise.all([
-      db
-        .select({
-          beneficiaryId: subsidyTransactions.beneficiaryId,
-          used: sql<number>`COALESCE(SUM(${subsidyTransactions.quantity}), 0)::integer`,
-        })
-        .from(subsidyTransactions)
-        .where(
-          and(
-            eq(subsidyTransactions.koperasiId, koperasiId),
-            eq(subsidyTransactions.batchId, activeBatch.id),
-            inArray(subsidyTransactions.beneficiaryId, ids),
-            isNull(subsidyTransactions.voidedAt),
-          ),
-        )
-        .groupBy(subsidyTransactions.beneficiaryId),
+      activeBatch.quotaPeriod === "rolling_7d" && rollingBounds
+        ? db
+            .select({
+              beneficiaryId: subsidyTransactions.beneficiaryId,
+              used: sql<number>`COALESCE(SUM(${subsidyTransactions.quantity}), 0)::integer`,
+              earliest: sql<string | null>`MIN(${subsidyTransactions.createdAt})`,
+            })
+            .from(subsidyTransactions)
+            .innerJoin(
+              stockBatches,
+              and(
+                eq(stockBatches.id, subsidyTransactions.batchId),
+                eq(stockBatches.koperasiId, koperasiId),
+              ),
+            )
+            .where(
+              and(
+                eq(subsidyTransactions.koperasiId, koperasiId),
+                eq(stockBatches.commodityId, activeBatch.commodityId),
+                inArray(subsidyTransactions.beneficiaryId, ids),
+                gte(
+                  subsidyTransactions.createdAt,
+                  new Date(rollingBounds.windowStartIso),
+                ),
+                lt(
+                  subsidyTransactions.createdAt,
+                  new Date(rollingBounds.windowEndIso),
+                ),
+                isNull(subsidyTransactions.voidedAt),
+              ),
+            )
+            .groupBy(subsidyTransactions.beneficiaryId)
+        : db
+            .select({
+              beneficiaryId: subsidyTransactions.beneficiaryId,
+              used: sql<number>`COALESCE(SUM(${subsidyTransactions.quantity}), 0)::integer`,
+              earliest: sql<string | null>`NULL`,
+            })
+            .from(subsidyTransactions)
+            .where(
+              and(
+                eq(subsidyTransactions.koperasiId, koperasiId),
+                eq(subsidyTransactions.batchId, activeBatch.id),
+                inArray(subsidyTransactions.beneficiaryId, ids),
+                isNull(subsidyTransactions.voidedAt),
+              ),
+            )
+            .groupBy(subsidyTransactions.beneficiaryId),
       monthBounds
         ? db
             .select({
@@ -346,6 +387,9 @@ export async function searchBeneficiariesForCashierAction(
     const usedMap = new Map(
       usageRows.map((row) => [row.beneficiaryId, Number(row.used)]),
     );
+    const earliestMap = new Map(
+      usageRows.map((row) => [row.beneficiaryId, row.earliest]),
+    );
     const usedMonthMap = new Map(
       monthUsageRows.map((row) => [row.beneficiaryId, Number(row.used)]),
     );
@@ -366,6 +410,13 @@ export async function searchBeneficiariesForCashierAction(
       const remainingQuota = requiresOfficialKkBlocked
         ? 0
         : effective.effectiveRemaining;
+      const nextAvailableLabel =
+        !requiresOfficialKkBlocked &&
+        activeBatch.quotaPeriod === "rolling_7d" &&
+        effective.remainingBatch === 0 &&
+        effective.remainingMonth !== 0
+          ? computeCooldownNextAvailableLabel(earliestMap.get(b.id) ?? null, tz)
+          : null;
 
       let quotaLockMessage: string | null = null;
       if (requiresOfficialKkBlocked) {
@@ -374,6 +425,8 @@ export async function searchBeneficiariesForCashierAction(
       } else if (remainingQuota <= 0) {
         if (effective.limitedBy === "month" && maxMonthlyQuota !== null && monthBounds) {
           quotaLockMessage = `Kuota bulanan KTP habis: ${b.fullName} sudah mengambil ${usedInMonth}/${maxMonthlyQuota} ${activeBatch.unit} pada bulan ${monthBounds.monthLabel}.`;
+        } else if (activeBatch.quotaPeriod === "rolling_7d") {
+          quotaLockMessage = `Kuota 7 hari KTP habis: ${b.fullName} sudah mengambil ${usedQuota}/${maxQuota} ${activeBatch.unit}.${nextAvailableLabel ? ` Bisa ambil lagi mulai ${nextAvailableLabel}.` : ""}`;
         } else {
           quotaLockMessage = `Kuota KTP habis: ${b.fullName} sudah mengambil ${usedQuota}/${maxQuota} ${activeBatch.unit} pada batch ini.`;
         }
@@ -393,6 +446,7 @@ export async function searchBeneficiariesForCashierAction(
         weeklyQuota: b.weeklyQuota,
         hasValidKk,
         quotaMode: "per_ktp",
+        quotaPeriod: activeBatch.quotaPeriod,
         maxQuota,
         usedQuota,
         remainingQuota,
@@ -400,6 +454,7 @@ export async function searchBeneficiariesForCashierAction(
         usedInMonth,
         remainingMonth: effective.remainingMonth,
         limitedBy: effective.limitedBy,
+        nextAvailableLabel,
         enableMapCompanion: activeBatch.enableMapCompanion,
         requireOfficialKk: activeBatch.requireOfficialKk,
         requiresOfficialKkBlocked,
@@ -463,22 +518,54 @@ export async function searchBeneficiariesForCashierAction(
   const familyMonthUsedByBenId = new Map<string, number>();
   if (allFamilyIds.length > 0) {
     const [txRows, monthTxRows] = await Promise.all([
-      db
-        .select({
-          beneficiaryId: subsidyTransactions.beneficiaryId,
-          quantity: subsidyTransactions.quantity,
-          createdAt: subsidyTransactions.createdAt,
-        })
-        .from(subsidyTransactions)
-        .where(
-          and(
-            eq(subsidyTransactions.koperasiId, koperasiId),
-            eq(subsidyTransactions.batchId, activeBatch.id),
-            inArray(subsidyTransactions.beneficiaryId, allFamilyIds),
-            isNull(subsidyTransactions.voidedAt),
-          ),
-        )
-        .orderBy(desc(subsidyTransactions.createdAt)),
+      activeBatch.quotaPeriod === "rolling_7d" && rollingBounds
+        ? db
+            .select({
+              beneficiaryId: subsidyTransactions.beneficiaryId,
+              quantity: subsidyTransactions.quantity,
+              createdAt: subsidyTransactions.createdAt,
+            })
+            .from(subsidyTransactions)
+            .innerJoin(
+              stockBatches,
+              and(
+                eq(stockBatches.id, subsidyTransactions.batchId),
+                eq(stockBatches.koperasiId, koperasiId),
+              ),
+            )
+            .where(
+              and(
+                eq(subsidyTransactions.koperasiId, koperasiId),
+                eq(stockBatches.commodityId, activeBatch.commodityId),
+                inArray(subsidyTransactions.beneficiaryId, allFamilyIds),
+                gte(
+                  subsidyTransactions.createdAt,
+                  new Date(rollingBounds.windowStartIso),
+                ),
+                lt(
+                  subsidyTransactions.createdAt,
+                  new Date(rollingBounds.windowEndIso),
+                ),
+                isNull(subsidyTransactions.voidedAt),
+              ),
+            )
+            .orderBy(desc(subsidyTransactions.createdAt))
+        : db
+            .select({
+              beneficiaryId: subsidyTransactions.beneficiaryId,
+              quantity: subsidyTransactions.quantity,
+              createdAt: subsidyTransactions.createdAt,
+            })
+            .from(subsidyTransactions)
+            .where(
+              and(
+                eq(subsidyTransactions.koperasiId, koperasiId),
+                eq(subsidyTransactions.batchId, activeBatch.id),
+                inArray(subsidyTransactions.beneficiaryId, allFamilyIds),
+                isNull(subsidyTransactions.voidedAt),
+              ),
+            )
+            .orderBy(desc(subsidyTransactions.createdAt)),
       monthBounds
         ? db
             .select({
@@ -567,6 +654,7 @@ export async function searchBeneficiariesForCashierAction(
         weeklyQuota: b.weeklyQuota,
         hasValidKk: false,
         quotaMode: "per_kk",
+        quotaPeriod: activeBatch.quotaPeriod,
         maxQuota: 1,
         usedQuota: usedAllTime,
         remainingQuota: remaining,
@@ -574,6 +662,7 @@ export async function searchBeneficiariesForCashierAction(
         usedInMonth: 0,
         remainingMonth: null,
         limitedBy: "none",
+        nextAvailableLabel: null,
         enableMapCompanion: activeBatch.enableMapCompanion,
         requireOfficialKk: activeBatch.requireOfficialKk,
         requiresOfficialKkBlocked,
@@ -607,11 +696,25 @@ export async function searchBeneficiariesForCashierAction(
       usedInMonth,
     });
     const remainingQuota = effective.effectiveRemaining;
+    const earliestFamilyTx =
+      familyTxs.length > 0 ? familyTxs[familyTxs.length - 1]?.createdAt : null;
+    const nextAvailableLabel =
+      activeBatch.quotaPeriod === "rolling_7d" &&
+      effective.remainingBatch === 0 &&
+      effective.remainingMonth !== 0
+        ? computeCooldownNextAvailableLabel(earliestFamilyTx, tz)
+        : null;
 
     let quotaLockMessage: string | null = null;
     if (remainingQuota <= 0) {
       if (effective.limitedBy === "month" && maxMonthlyQuota !== null && monthBounds) {
         quotaLockMessage = `Kuota bulanan KK habis: keluarga ini sudah mengambil ${usedInMonth}/${maxMonthlyQuota} ${activeBatch.unit} pada bulan ${monthBounds.monthLabel}.`;
+      } else if (activeBatch.quotaPeriod === "rolling_7d") {
+        const taker =
+          familyTxs.length > 0
+            ? (family.find((m) => m.id === familyTxs[0]?.beneficiaryId) ?? b)
+            : null;
+        quotaLockMessage = `Kuota 7 hari KK habis (${usedQuota}/${maxQuota} ${activeBatch.unit})${taker ? `, sudah diambil oleh ${taker.fullName}` : ""}.${nextAvailableLabel ? ` Bisa ambil lagi mulai ${nextAvailableLabel}.` : ""}`;
       } else if (familyTxs.length > 0) {
         const taker =
           family.find((m) => m.id === familyTxs[0]?.beneficiaryId) ?? b;
@@ -635,6 +738,7 @@ export async function searchBeneficiariesForCashierAction(
       weeklyQuota: b.weeklyQuota,
       hasValidKk: true,
       quotaMode: "per_kk",
+      quotaPeriod: activeBatch.quotaPeriod,
       maxQuota,
       usedQuota,
       remainingQuota,
@@ -642,6 +746,7 @@ export async function searchBeneficiariesForCashierAction(
       usedInMonth,
       remainingMonth: effective.remainingMonth,
       limitedBy: effective.limitedBy,
+      nextAvailableLabel,
       enableMapCompanion: activeBatch.enableMapCompanion,
       requireOfficialKk: activeBatch.requireOfficialKk,
       requiresOfficialKkBlocked: false,
@@ -1452,6 +1557,7 @@ export async function createStockBatchAction(
           umkmMaxQuota: commodities.umkmMaxQuota,
           rtMonthlyQuota: commodities.rtMonthlyQuota,
           umkmMonthlyQuota: commodities.umkmMonthlyQuota,
+          quotaPeriod: commodities.quotaPeriod,
           requireOfficialKk: commodities.requireOfficialKk,
           enableMapCompanion: commodities.enableMapCompanion,
           isActive: commodities.isActive,
@@ -1523,6 +1629,7 @@ export async function createStockBatchAction(
         umkmMaxQuota: comm.umkmMaxQuota,
         rtMonthlyQuota: comm.rtMonthlyQuota,
         umkmMonthlyQuota: comm.umkmMonthlyQuota,
+        quotaPeriod: comm.quotaPeriod,
         requireOfficialKk: comm.requireOfficialKk,
         enableMapCompanion: comm.enableMapCompanion,
         createdAt: batch.createdAt.toISOString(),
@@ -1692,6 +1799,10 @@ export async function upsertCommodityAction(
   const parsedUmkmMonthly = parseOptionalMonthlyQuota(
     getFormString(formData, "umkmMonthlyQuota"),
   );
+  const quotaPeriod =
+    getFormString(formData, "quotaPeriod") === "per_batch"
+      ? "per_batch"
+      : "rolling_7d";
   const requireOfficialKk = getFormBoolean(formData, "requireOfficialKk");
   const enableMapCompanion = getFormBoolean(formData, "enableMapCompanion");
   const isActiveRaw = getFormString(formData, "isActive");
@@ -1760,6 +1871,7 @@ export async function upsertCommodityAction(
           umkmMaxQuota,
           rtMonthlyQuota,
           umkmMonthlyQuota,
+          quotaPeriod,
           requireOfficialKk,
           enableMapCompanion,
           isActive,
@@ -1778,6 +1890,7 @@ export async function upsertCommodityAction(
           umkmMaxQuota: commodities.umkmMaxQuota,
           rtMonthlyQuota: commodities.rtMonthlyQuota,
           umkmMonthlyQuota: commodities.umkmMonthlyQuota,
+          quotaPeriod: commodities.quotaPeriod,
           requireOfficialKk: commodities.requireOfficialKk,
           enableMapCompanion: commodities.enableMapCompanion,
           isActive: commodities.isActive,
@@ -1811,6 +1924,7 @@ export async function upsertCommodityAction(
         umkmMaxQuota,
         rtMonthlyQuota,
         umkmMonthlyQuota,
+        quotaPeriod,
         requireOfficialKk,
         enableMapCompanion,
         isActive,
@@ -1825,6 +1939,7 @@ export async function upsertCommodityAction(
         umkmMaxQuota: commodities.umkmMaxQuota,
         rtMonthlyQuota: commodities.rtMonthlyQuota,
         umkmMonthlyQuota: commodities.umkmMonthlyQuota,
+        quotaPeriod: commodities.quotaPeriod,
         requireOfficialKk: commodities.requireOfficialKk,
         enableMapCompanion: commodities.enableMapCompanion,
         isActive: commodities.isActive,
@@ -2432,6 +2547,7 @@ export async function checkPublicQuotaAction(
       umkmMaxQuota: commodities.umkmMaxQuota,
       rtMonthlyQuota: commodities.rtMonthlyQuota,
       umkmMonthlyQuota: commodities.umkmMonthlyQuota,
+      quotaPeriod: commodities.quotaPeriod,
       requireOfficialKk: commodities.requireOfficialKk,
     })
     .from(stockBatches)
@@ -2502,6 +2618,17 @@ export async function checkPublicQuotaAction(
     monthlyCommodityIds.length > 0
       ? buildMonthRangeBoundsIso(koperasi.timezone)
       : null;
+  const rollingCommodityIds = [
+    ...new Set(
+      openBatches
+        .filter((b) => b.quotaPeriod === "rolling_7d")
+        .map((b) => b.commodityId),
+    ),
+  ];
+  const rollingBounds =
+    rollingCommodityIds.length > 0
+      ? buildRollingSevenDayBoundsIso(koperasi.timezone)
+      : null;
 
   let familyIds = [beneficiary.id];
   if (hasKk) {
@@ -2523,6 +2650,8 @@ export async function checkPublicQuotaAction(
     ktpAllTimeUsage,
     selfMonthUsage,
     familyMonthUsage,
+    selfRollingUsage,
+    familyRollingUsage,
   ] = await Promise.all([
     db
       .select({
@@ -2634,6 +2763,72 @@ export async function checkPublicQuotaAction(
           )
           .groupBy(stockBatches.commodityId)
       : Promise.resolve([]),
+    rollingBounds
+      ? db
+          .select({
+            commodityId: stockBatches.commodityId,
+            used: sql<number>`COALESCE(SUM(${subsidyTransactions.quantity}), 0)::integer`,
+            earliest: sql<string | null>`MIN(${subsidyTransactions.createdAt})`,
+          })
+          .from(subsidyTransactions)
+          .innerJoin(
+            stockBatches,
+            and(
+              eq(stockBatches.id, subsidyTransactions.batchId),
+              eq(stockBatches.koperasiId, koperasi.id),
+            ),
+          )
+          .where(
+            and(
+              eq(subsidyTransactions.koperasiId, koperasi.id),
+              eq(subsidyTransactions.beneficiaryId, beneficiary.id),
+              inArray(stockBatches.commodityId, rollingCommodityIds),
+              gte(
+                subsidyTransactions.createdAt,
+                new Date(rollingBounds.windowStartIso),
+              ),
+              lt(
+                subsidyTransactions.createdAt,
+                new Date(rollingBounds.windowEndIso),
+              ),
+              isNull(subsidyTransactions.voidedAt),
+            ),
+          )
+          .groupBy(stockBatches.commodityId)
+      : Promise.resolve([]),
+    hasKk && rollingBounds
+      ? db
+          .select({
+            commodityId: stockBatches.commodityId,
+            used: sql<number>`COALESCE(SUM(${subsidyTransactions.quantity}), 0)::integer`,
+            earliest: sql<string | null>`MIN(${subsidyTransactions.createdAt})`,
+          })
+          .from(subsidyTransactions)
+          .innerJoin(
+            stockBatches,
+            and(
+              eq(stockBatches.id, subsidyTransactions.batchId),
+              eq(stockBatches.koperasiId, koperasi.id),
+            ),
+          )
+          .where(
+            and(
+              eq(subsidyTransactions.koperasiId, koperasi.id),
+              inArray(subsidyTransactions.beneficiaryId, familyIds),
+              inArray(stockBatches.commodityId, rollingCommodityIds),
+              gte(
+                subsidyTransactions.createdAt,
+                new Date(rollingBounds.windowStartIso),
+              ),
+              lt(
+                subsidyTransactions.createdAt,
+                new Date(rollingBounds.windowEndIso),
+              ),
+              isNull(subsidyTransactions.voidedAt),
+            ),
+          )
+          .groupBy(stockBatches.commodityId)
+      : Promise.resolve([]),
   ]);
 
   const selfUsedMap = new Map(
@@ -2647,6 +2842,18 @@ export async function checkPublicQuotaAction(
   );
   const familyMonthUsedMap = new Map(
     familyMonthUsage.map((row) => [row.commodityId, Number(row.used)]),
+  );
+  const selfRollingMap = new Map(
+    selfRollingUsage.map((row) => [
+      row.commodityId,
+      { used: Number(row.used), earliest: row.earliest },
+    ]),
+  );
+  const familyRollingMap = new Map(
+    familyRollingUsage.map((row) => [
+      row.commodityId,
+      { used: Number(row.used), earliest: row.earliest },
+    ]),
   );
   const allTimeKtpUsed = Number(ktpAllTimeUsage[0]?.used ?? 0);
 
@@ -2668,6 +2875,7 @@ export async function checkPublicQuotaAction(
     let maxQuota: number;
     let used: number;
     let usedInMonth = 0;
+    let earliestInRolling: string | null = null;
 
     if (batch.quotaMode === "per_ktp") {
       maxQuota = resolveMaxQuota(
@@ -2675,7 +2883,13 @@ export async function checkPublicQuotaAction(
         commBounds,
         beneficiary.weeklyQuota,
       );
-      used = selfUsedMap.get(batch.id) ?? 0;
+      if (batch.quotaPeriod === "rolling_7d") {
+        const rolling = selfRollingMap.get(batch.commodityId);
+        used = rolling?.used ?? 0;
+        earliestInRolling = rolling?.earliest ?? null;
+      } else {
+        used = selfUsedMap.get(batch.id) ?? 0;
+      }
       usedInMonth = selfMonthUsedMap.get(batch.commodityId) ?? 0;
     } else if (!hasKk) {
       maxQuota = 1;
@@ -2687,7 +2901,13 @@ export async function checkPublicQuotaAction(
         commBounds,
         beneficiary.weeklyQuota,
       );
-      used = familyUsedMap.get(batch.id) ?? 0;
+      if (batch.quotaPeriod === "rolling_7d") {
+        const rolling = familyRollingMap.get(batch.commodityId);
+        used = rolling?.used ?? 0;
+        earliestInRolling = rolling?.earliest ?? null;
+      } else {
+        used = familyUsedMap.get(batch.id) ?? 0;
+      }
       usedInMonth = familyMonthUsedMap.get(batch.commodityId) ?? 0;
     }
 
@@ -2697,6 +2917,14 @@ export async function checkPublicQuotaAction(
       maxMonthlyQuota: !hasKk && batch.quotaMode === "per_kk" ? null : maxMonthlyQuota,
       usedInMonth,
     });
+    const nextAvailableLabel =
+      !requiresOfficialKkBlocked &&
+      batch.quotaPeriod === "rolling_7d" &&
+      effective.remainingBatch === 0 &&
+      effective.remainingMonth !== 0 &&
+      (batch.quotaMode === "per_ktp" || hasKk)
+        ? computeCooldownNextAvailableLabel(earliestInRolling, koperasi.timezone)
+        : null;
 
     return {
       batchId: batch.id,
@@ -2704,6 +2932,7 @@ export async function checkPublicQuotaAction(
       commodityName: batch.commodityName,
       unit: batch.unit,
       quotaMode: batch.quotaMode,
+      quotaPeriod: batch.quotaPeriod,
       price: batch.price,
       maxQuota,
       used,
@@ -2711,6 +2940,7 @@ export async function checkPublicQuotaAction(
       maxMonthlyQuota,
       usedInMonth,
       remainingMonth: effective.remainingMonth,
+      nextAvailableLabel,
       requiresOfficialKkBlocked,
       remainingStock: batch.remainingStock,
     };

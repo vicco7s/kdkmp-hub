@@ -62,6 +62,7 @@ export async function loadSubsidyWorkspaceData(
           umkmMaxQuota: commodities.umkmMaxQuota,
           rtMonthlyQuota: commodities.rtMonthlyQuota,
           umkmMonthlyQuota: commodities.umkmMonthlyQuota,
+          quotaPeriod: commodities.quotaPeriod,
           requireOfficialKk: commodities.requireOfficialKk,
           enableMapCompanion: commodities.enableMapCompanion,
           isActive: commodities.isActive,
@@ -88,6 +89,7 @@ export async function loadSubsidyWorkspaceData(
           umkmMaxQuota: commodities.umkmMaxQuota,
           rtMonthlyQuota: commodities.rtMonthlyQuota,
           umkmMonthlyQuota: commodities.umkmMonthlyQuota,
+          quotaPeriod: commodities.quotaPeriod,
           requireOfficialKk: commodities.requireOfficialKk,
           enableMapCompanion: commodities.enableMapCompanion,
         })
@@ -241,6 +243,7 @@ export async function loadSubsidyWorkspaceData(
       umkmMaxQuota: row.umkmMaxQuota,
       rtMonthlyQuota: row.rtMonthlyQuota,
       umkmMonthlyQuota: row.umkmMonthlyQuota,
+      quotaPeriod: row.quotaPeriod,
       requireOfficialKk: row.requireOfficialKk,
       enableMapCompanion: row.enableMapCompanion,
       openedByEmail: row.openedByEmail,

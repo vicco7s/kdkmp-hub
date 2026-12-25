@@ -799,8 +799,8 @@ export function PenyaluranTab({
                           />
                         )}
                         {showMonthlyQuota
-                          ? `Sisa Batch: ${remainingBatch}/${item.maxQuota} • Sisa Bulan: ${item.remainingMonth}/${item.maxMonthlyQuota} ${item.unit}`
-                          : `Sisa Batch: ${remainingBatch}/${item.maxQuota} ${item.unit}`}
+                          ? `${item.quotaPeriod === "rolling_7d" ? "Sisa 7 Hari" : "Sisa Batch"}: ${remainingBatch}/${item.maxQuota} • Sisa Bulan: ${item.remainingMonth}/${item.maxMonthlyQuota} ${item.unit}`
+                          : `${item.quotaPeriod === "rolling_7d" ? "Sisa 7 Hari" : "Sisa Batch"}: ${remainingBatch}/${item.maxQuota} ${item.unit}`}
                       </span>
                     </div>
                   </div>

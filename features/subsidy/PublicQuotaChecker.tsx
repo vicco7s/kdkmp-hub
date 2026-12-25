@@ -261,12 +261,14 @@ export function PublicQuotaChecker({
                   const kkBlocked = q.requiresOfficialKkBlocked;
                   const available =
                     !kkBlocked && q.remaining > 0 && q.remainingStock > 0;
+                  const inCooldown =
+                    !kkBlocked && !available && Boolean(q.nextAvailableLabel);
                   return (
                     <article
                       className={`rounded-xl border p-4 ${
                         available
                           ? "border-emerald-200 bg-white"
-                          : kkBlocked
+                          : kkBlocked || inCooldown
                             ? "border-amber-200 bg-amber-50/60"
                             : "border-slate-200 bg-slate-100/70"
                       }`}
@@ -283,7 +285,7 @@ export function PublicQuotaChecker({
                           className={`inline-flex shrink-0 items-center gap-1 rounded-full px-2.5 py-0.5 text-[11px] font-bold ${
                             available
                               ? "bg-emerald-100 text-emerald-800"
-                              : kkBlocked
+                              : kkBlocked || inCooldown
                                 ? "bg-amber-100 text-amber-900"
                                 : "bg-red-100 text-red-800"
                           }`}
@@ -295,13 +297,20 @@ export function PublicQuotaChecker({
                             ? "Tersedia"
                             : kkBlocked
                               ? "Wajib KK Resmi"
-                              : "Habis"}
+                              : inCooldown
+                                ? "Cooldown 7 Hari"
+                                : "Habis"}
                         </span>
                       </div>
 
                       {kkBlocked ? (
                         <p className="mt-3 rounded-lg border border-amber-200 bg-white/80 px-3 py-2 text-xs font-medium text-amber-900">
                           Komoditas ini wajib Nomor KK resmi 16 digit. Lengkapi Kartu Keluarga (KK) di kantor KDKMP.
+                        </p>
+                      ) : inCooldown ? (
+                        <p className="mt-3 rounded-lg border border-amber-200 bg-white/80 px-3 py-2 text-xs font-medium text-amber-900">
+                          Bisa ambil lagi mulai{" "}
+                          <strong>{q.nextAvailableLabel}</strong>.
                         </p>
                       ) : null}
 

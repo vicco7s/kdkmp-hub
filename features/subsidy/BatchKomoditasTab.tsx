@@ -17,7 +17,12 @@ import {
   upsertCommodityAction,
 } from "./actions";
 import { formatRupiah } from "./helpers";
-import type { ActiveBatchItem, CommodityItem, QuotaMode } from "./types";
+import type {
+  ActiveBatchItem,
+  CommodityItem,
+  QuotaMode,
+  QuotaPeriod,
+} from "./types";
 
 type BatchKomoditasTabProps = {
   slug: string;
@@ -33,10 +38,12 @@ const FIELD_CLASS =
 function formatQuotaSummary(
   maxBatch: number,
   monthlyQuota: number | null,
+  quotaPeriod: QuotaPeriod,
 ): string {
+  const periodLabel = quotaPeriod === "rolling_7d" ? "minggu" : "kirim";
   return monthlyQuota !== null
-    ? `Maks ${maxBatch}/kirim • ${monthlyQuota}/bln`
-    : `Maks ${maxBatch}/kirim`;
+    ? `Maks ${maxBatch}/${periodLabel} • ${monthlyQuota}/bln`
+    : `Maks ${maxBatch}/${periodLabel}`;
 }
 
 export function BatchKomoditasTab({
@@ -72,6 +79,8 @@ export function BatchKomoditasTab({
   const [commUmkmQuota, setCommUmkmQuota] = useState("3");
   const [commRtMonthlyQuota, setCommRtMonthlyQuota] = useState("");
   const [commUmkmMonthlyQuota, setCommUmkmMonthlyQuota] = useState("");
+  const [commQuotaPeriod, setCommQuotaPeriod] =
+    useState<QuotaPeriod>("rolling_7d");
   const [commRequireOfficialKk, setCommRequireOfficialKk] = useState(false);
   const [commEnableMapCompanion, setCommEnableMapCompanion] = useState(false);
   const [commActive, setCommActive] = useState(true);
@@ -89,6 +98,7 @@ export function BatchKomoditasTab({
     setCommUmkmQuota("3");
     setCommRtMonthlyQuota("");
     setCommUmkmMonthlyQuota("");
+    setCommQuotaPeriod("rolling_7d");
     setCommRequireOfficialKk(false);
     setCommEnableMapCompanion(false);
     setCommActive(true);
@@ -110,6 +120,7 @@ export function BatchKomoditasTab({
     setCommUmkmMonthlyQuota(
       item.umkmMonthlyQuota !== null ? String(item.umkmMonthlyQuota) : "",
     );
+    setCommQuotaPeriod(item.quotaPeriod);
     setCommRequireOfficialKk(item.requireOfficialKk);
     setCommEnableMapCompanion(item.enableMapCompanion);
     setCommActive(item.isActive);
@@ -210,6 +221,7 @@ export function BatchKomoditasTab({
       fd.set("umkmMaxQuota", commUmkmQuota);
       fd.set("rtMonthlyQuota", commRtMonthlyQuota.trim());
       fd.set("umkmMonthlyQuota", commUmkmMonthlyQuota.trim());
+      fd.set("quotaPeriod", commQuotaPeriod);
       fd.set("requireOfficialKk", commRequireOfficialKk ? "true" : "false");
       fd.set("enableMapCompanion", commEnableMapCompanion ? "true" : "false");
       fd.set("isActive", commActive ? "true" : "false");
@@ -484,6 +496,7 @@ export function BatchKomoditasTab({
                         {formatQuotaSummary(
                           batch.rtMaxQuota,
                           batch.rtMonthlyQuota,
+                          batch.quotaPeriod,
                         )}
                       </p>
                     </div>
@@ -590,7 +603,11 @@ export function BatchKomoditasTab({
                     Rumah Tangga
                   </span>
                   <span className="font-bold text-ink">
-                    {formatQuotaSummary(comm.rtMaxQuota, comm.rtMonthlyQuota)}
+                    {formatQuotaSummary(
+                      comm.rtMaxQuota,
+                      comm.rtMonthlyQuota,
+                      comm.quotaPeriod,
+                    )}
                   </span>
                 </div>
                 <div className="flex items-center justify-between gap-2">
@@ -599,6 +616,7 @@ export function BatchKomoditasTab({
                     {formatQuotaSummary(
                       comm.umkmMaxQuota,
                       comm.umkmMonthlyQuota,
+                      comm.quotaPeriod,
                     )}
                   </span>
                 </div>
@@ -681,6 +699,7 @@ export function BatchKomoditasTab({
                         {formatQuotaSummary(
                           comm.rtMaxQuota,
                           comm.rtMonthlyQuota,
+                          comm.quotaPeriod,
                         )}
                       </span>
                     </p>
@@ -692,6 +711,7 @@ export function BatchKomoditasTab({
                         {formatQuotaSummary(
                           comm.umkmMaxQuota,
                           comm.umkmMonthlyQuota,
+                          comm.quotaPeriod,
                         )}
                       </span>
                     </p>
@@ -890,6 +910,38 @@ export function BatchKomoditasTab({
               </div>
 
               <div className="space-y-2.5">
+                <div>
+                  <span className="mb-1.5 block text-xs font-bold text-ink">
+                    Periode Reset Kuota
+                  </span>
+                  <div className="grid grid-cols-2 gap-2 rounded-full bg-field p-1">
+                    <button
+                      aria-pressed={commQuotaPeriod === "rolling_7d"}
+                      className={`h-10 rounded-full text-xs font-bold transition-colors ${
+                        commQuotaPeriod === "rolling_7d"
+                          ? "bg-surface text-brand shadow-card-sm"
+                          : "text-ink-muted hover:text-ink"
+                      }`}
+                      onClick={() => setCommQuotaPeriod("rolling_7d")}
+                      type="button"
+                    >
+                      Cooldown 7 Hari
+                    </button>
+                    <button
+                      aria-pressed={commQuotaPeriod === "per_batch"}
+                      className={`h-10 rounded-full text-xs font-bold transition-colors ${
+                        commQuotaPeriod === "per_batch"
+                          ? "bg-surface text-brand shadow-card-sm"
+                          : "text-ink-muted hover:text-ink"
+                      }`}
+                      onClick={() => setCommQuotaPeriod("per_batch")}
+                      type="button"
+                    >
+                      Per Batch
+                    </button>
+                  </div>
+                </div>
+
                 <label className="flex cursor-pointer items-center justify-between gap-3 rounded-2xl border border-line bg-field px-4 py-3 hover:bg-field-hover">
                   <div>
                     <p className="text-sm font-bold text-ink">

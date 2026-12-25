@@ -4,8 +4,10 @@ import {
   buildDateRangeBoundsIso,
   buildLpjCsvContent,
   buildMonthRangeBoundsIso,
+  buildRollingSevenDayBoundsIso,
   buildSevenDaySlots,
   buildTempNoKk,
+  computeCooldownNextAvailableLabel,
   formatRupiah,
   getTimezoneOffsetHours,
   isValidNoKk,
@@ -381,5 +383,42 @@ describe("sanitizeBeneficiaryAddress & sanitizeBeneficiaryNib", () => {
     assert.equal(sanitizeBeneficiaryNib("  9120001234567  "), "9120001234567");
     assert.equal(sanitizeBeneficiaryNib(undefined), "");
     assert.equal(sanitizeBeneficiaryNib("9".repeat(60)).length, 40);
+  });
+});
+
+describe("buildRollingSevenDayBoundsIso & computeCooldownNextAvailableLabel", () => {
+  it("keeps a tx on 20 Des WITA inside the window on 26 Des 23:59 and resets on 27 Des 00:00", () => {
+    const txMs = Date.parse("2026-12-20T14:16:00.000Z"); // 20 Des 2026 22:16 WITA
+
+    const lateDay6 = buildRollingSevenDayBoundsIso(
+      "Asia/Makassar",
+      new Date("2026-12-26T15:59:00.000Z"), // 26 Des 2026 23:59 WITA
+    );
+    assert.ok(txMs >= Date.parse(lateDay6.windowStartIso));
+    assert.ok(txMs < Date.parse(lateDay6.windowEndIso));
+
+    const startDay7 = buildRollingSevenDayBoundsIso(
+      "Asia/Makassar",
+      new Date("2026-12-26T16:00:00.000Z"), // 27 Des 2026 00:00 WITA
+    );
+    assert.ok(txMs < Date.parse(startDay7.windowStartIso));
+  });
+
+  it("formats next available date +7 local calendar days including year rollover", () => {
+    assert.equal(
+      computeCooldownNextAvailableLabel(
+        "2026-12-20T14:16:00.000Z",
+        "Asia/Makassar",
+      ),
+      "27 Des 2026",
+    );
+    assert.equal(
+      computeCooldownNextAvailableLabel(
+        "2026-12-28T05:00:00.000Z",
+        "Asia/Jakarta",
+      ),
+      "4 Jan 2027",
+    );
+    assert.equal(computeCooldownNextAvailableLabel(null, "Asia/Makassar"), null);
   });
 });

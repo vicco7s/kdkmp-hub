@@ -3,6 +3,7 @@ import type {
   BeneficiaryCategory,
   MapSyncStatus,
   QuotaMode,
+  QuotaPeriod,
 } from "../../db/schema.ts";
 import type { KoperasiTimezone } from "../../lib/auth/modules.ts";
 
@@ -12,6 +13,7 @@ export type {
   KoperasiTimezone,
   MapSyncStatus,
   QuotaMode,
+  QuotaPeriod,
 };
 
 export type BeneficiaryFilterMode = "all" | "ktp_only" | "umkm" | "inactive";
@@ -26,6 +28,7 @@ export type CommodityItem = {
   umkmMaxQuota: number;
   rtMonthlyQuota: number | null;
   umkmMonthlyQuota: number | null;
+  quotaPeriod: QuotaPeriod;
   requireOfficialKk: boolean;
   enableMapCompanion: boolean;
   isActive: boolean;
@@ -48,6 +51,7 @@ export type ActiveBatchItem = {
   umkmMaxQuota: number;
   rtMonthlyQuota: number | null;
   umkmMonthlyQuota: number | null;
+  quotaPeriod: QuotaPeriod;
   requireOfficialKk: boolean;
   enableMapCompanion: boolean;
   openedByEmail: string | null;
@@ -77,6 +81,7 @@ export type AdminBeneficiarySearchItem = {
   weeklyQuota: number;
   hasValidKk: boolean;
   quotaMode: QuotaMode;
+  quotaPeriod: QuotaPeriod;
   maxQuota: number;
   usedQuota: number;
   remainingQuota: number;
@@ -84,6 +89,7 @@ export type AdminBeneficiarySearchItem = {
   usedInMonth: number;
   remainingMonth: number | null;
   limitedBy: "batch" | "month" | "none";
+  nextAvailableLabel: string | null;
   enableMapCompanion: boolean;
   requireOfficialKk: boolean;
   requiresOfficialKkBlocked: boolean;
@@ -194,6 +200,7 @@ export type PublicCommodityQuota = {
   commodityName: string;
   unit: string;
   quotaMode: QuotaMode;
+  quotaPeriod: QuotaPeriod;
   price: number;
   maxQuota: number;
   used: number;
@@ -201,6 +208,7 @@ export type PublicCommodityQuota = {
   maxMonthlyQuota: number | null;
   usedInMonth: number;
   remainingMonth: number | null;
+  nextAvailableLabel: string | null;
   requiresOfficialKkBlocked: boolean;
   remainingStock: number;
 };

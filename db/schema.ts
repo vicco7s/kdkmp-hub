@@ -322,6 +322,7 @@ export type StbDocumentRow = typeof stbDocuments.$inferSelect;
 
 export type BatchStatus = "OPEN" | "CLOSED";
 export type QuotaMode = "per_kk" | "per_ktp";
+export type QuotaPeriod = "rolling_7d" | "per_batch";
 export type BeneficiaryCategory = "RUMAH_TANGGA" | "UMKM";
 export type MapSyncStatus = "NOT_REQUIRED" | "PENDING" | "SYNCED";
 
@@ -342,6 +343,10 @@ export const commodities = pgTable(
     umkmMaxQuota: integer("umkm_max_quota").notNull().default(3),
     rtMonthlyQuota: integer("rt_monthly_quota"),
     umkmMonthlyQuota: integer("umkm_monthly_quota"),
+    quotaPeriod: text("quota_period")
+      .$type<QuotaPeriod>()
+      .notNull()
+      .default("rolling_7d"),
     requireOfficialKk: boolean("require_official_kk").notNull().default(false),
     enableMapCompanion: boolean("enable_map_companion")
       .notNull()
@@ -369,6 +374,10 @@ export const commodities = pgTable(
     check(
       "commodities_umkm_monthly_quota_check",
       sql`${table.umkmMonthlyQuota} IS NULL OR ${table.umkmMonthlyQuota} > 0`,
+    ),
+    check(
+      "commodities_quota_period_check",
+      sql`${table.quotaPeriod} IN ('rolling_7d', 'per_batch')`,
     ),
     uniqueIndex("commodities_koperasi_code_uidx").on(
       table.koperasiId,
