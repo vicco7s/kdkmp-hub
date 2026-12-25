@@ -10,6 +10,7 @@ import {
   getTimezoneOffsetHours,
   isValidNoKk,
   normalizeCommodityCode,
+  parseIdentityTextPaste,
   parseRtRwParts,
   resolveEffectiveQuota,
   resolveMaxQuota,
@@ -381,5 +382,80 @@ describe("sanitizeBeneficiaryAddress & sanitizeBeneficiaryNib", () => {
     assert.equal(sanitizeBeneficiaryNib("  9120001234567  "), "9120001234567");
     assert.equal(sanitizeBeneficiaryNib(undefined), "");
     assert.equal(sanitizeBeneficiaryNib("9".repeat(60)).length, 40);
+  });
+});
+
+describe("parseIdentityTextPaste", () => {
+  it("parses combined KTP + KK text in either KTP-first or KK-first order", () => {
+    const ktpFirst = parseIdentityTextPaste(`
+      NIK : 6305041234567890
+      Nama : BUDI SANTOSO
+      Alamat : JL. RAYA DESA NO. 12
+      RT/RW : 003 / 002
+      KARTU KELUARGA
+      No. 6305 1222 1107 0048
+      Nama Kepala Keluarga : MUKANI
+    `);
+    assert.deepEqual(ktpFirst, {
+      nik: "6305041234567890",
+      noKk: "6305122211070048",
+      fullName: "BUDI SANTOSO",
+      rtRw: "RT 003 / RW 002",
+      address: "JL. RAYA DESA NO. 12",
+    });
+
+    const kkFirst = parseIdentityTextPaste(`
+      KARTU KELUARGA
+      No. 6305122211070048
+      Nama Kepala Keluarga : MUKANI
+      NIK : 6305041234567891
+      Nama : SRI WAHYUNI
+      Alamat : DUSUN MAKMUR
+      RT/RW : 1/4
+    `);
+    assert.deepEqual(kkFirst, {
+      nik: "6305041234567891",
+      noKk: "6305122211070048",
+      fullName: "SRI WAHYUNI",
+      rtRw: "RT 001 / RW 004",
+      address: "DUSUN MAKMUR",
+    });
+  });
+
+  it("handles KTP-only, KK-only, and empty/garbage text cleanly", () => {
+    assert.deepEqual(
+      parseIdentityTextPaste(`
+        NIK : 6305049999888877
+        Nama : AHMAD
+        Alamat : BLOK C
+        RT/RW : 002/001
+      `),
+      {
+        nik: "6305049999888877",
+        noKk: "",
+        fullName: "AHMAD",
+        rtRw: "RT 002 / RW 001",
+        address: "BLOK C",
+      },
+    );
+
+    assert.deepEqual(
+      parseIdentityTextPaste("KARTU KELUARGA\nNo. 6305 1222 1107 0048"),
+      {
+        nik: "",
+        noKk: "6305122211070048",
+        fullName: "",
+        rtRw: "",
+        address: "",
+      },
+    );
+
+    assert.deepEqual(parseIdentityTextPaste("teks acak tanpa data"), {
+      nik: "",
+      noKk: "",
+      fullName: "",
+      rtRw: "",
+      address: "",
+    });
   });
 });

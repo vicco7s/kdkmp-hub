@@ -8,6 +8,7 @@ import {
   extractJsonObject,
   IDENTITY_DOCUMENT_PROMPT,
   isValidBase64ImageDataUrl,
+  KTP_KK_COMBINED_PROMPT,
   touchVisionScanCooldown,
   validateCreditAdjustmentSign,
 } from "./vision-helpers.ts";
@@ -47,11 +48,12 @@ describe("isValidBase64ImageDataUrl & buildCanvasEncodeLadder", () => {
     assert.equal(isValidBase64ImageDataUrl(""), false);
   });
 
-  it("keeps KK resolution higher than KTP+KK and KTP at step 0", () => {
+  it("keeps KK and KTP+KK at 1600px (higher than KTP) at step 0", () => {
     const ktp = buildCanvasEncodeLadder("ktp");
     const ktpKk = buildCanvasEncodeLadder("ktp_kk");
     const kk = buildCanvasEncodeLadder("kk");
-    assert.ok((kk[0]?.maxDimension ?? 0) > (ktpKk[0]?.maxDimension ?? 0));
+    assert.equal(kk[0]?.maxDimension, 1600);
+    assert.equal(ktpKk[0]?.maxDimension, 1600);
     assert.ok((ktpKk[0]?.maxDimension ?? 0) > (ktp[0]?.maxDimension ?? 0));
   });
 });
@@ -220,6 +222,8 @@ describe("buildVisionOpenRouterRequestBody & cooldown", () => {
     assert.deepEqual(ktpKkBody.provider, { data_collection: "deny", zdr: true });
     assert.equal(ktpKkBody.max_tokens, 700);
     assert.equal(ktpKkBody.messages[0]?.content[1]?.image_url?.detail, "high");
+    assert.ok(Array.isArray(ktpKkBody.models) && ktpKkBody.models.length >= 2);
+    assert.ok(KTP_KK_COMBINED_PROMPT.includes("KARTU KELUARGA"));
     assert.ok(IDENTITY_DOCUMENT_PROMPT.includes('"address"'));
   });
 

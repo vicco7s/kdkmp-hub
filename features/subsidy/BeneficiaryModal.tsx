@@ -6,6 +6,7 @@ import {
   Camera,
   CheckCircle2,
   ChevronDown,
+  ClipboardPaste,
   LoaderCircle,
   Plus,
   ScanLine,
@@ -19,6 +20,7 @@ import {
   updateBeneficiaryAction,
   upsertBeneficiaryAction,
 } from "./actions";
+import { parseIdentityTextPaste } from "./helpers";
 import type { BeneficiaryCategory, ManagedBeneficiaryItem } from "./types";
 import { scanIdentityDocumentAction } from "./vision-actions";
 import { preprocessIdentityImageToGrayscale } from "./vision-client";
@@ -157,6 +159,9 @@ export function BeneficiaryModal({
   const [scanningType, setScanningType] =
     useState<VisionScanDocumentType | null>(null);
   const [scanNotice, setScanNotice] = useState("");
+  const [pasteOpen, setPasteOpen] = useState(false);
+  const [pasteText, setPasteText] = useState("");
+  const pasteTextareaRef = useRef<HTMLTextAreaElement>(null);
   const ktpKkInputRef = useRef<HTMLInputElement>(null);
   const ktpInputRef = useRef<HTMLInputElement>(null);
   const kkInputRef = useRef<HTMLInputElement>(null);
@@ -260,6 +265,66 @@ export function BeneficiaryModal({
     } finally {
       setScanningType(null);
     }
+  }
+
+  function applyPastedIdentityText(raw: string) {
+    const parsed = parseIdentityTextPaste(raw);
+    const filled: string[] = [];
+
+    if (parsed.nik) {
+      setNik(parsed.nik);
+      filled.push("NIK");
+    }
+    if (parsed.noKk) {
+      setNoKk(parsed.noKk);
+      filled.push("No. KK");
+    }
+    if (parsed.fullName) {
+      setFullName(parsed.fullName);
+      filled.push("Nama");
+    }
+    if (parsed.address) {
+      setAddress(parsed.address);
+      filled.push("Alamat");
+    }
+    if (parsed.rtRw) {
+      setRtRw(parsed.rtRw);
+      filled.push("RT/RW");
+    }
+
+    if (filled.length === 0) {
+      setError(
+        "Belum ada data KTP/KK yang cocok dari teks tersebut. Pastikan label seperti NIK, Nama, atau KARTU KELUARGA No. ikut tersalin.",
+      );
+      return;
+    }
+
+    setError("");
+    setDuplicateKkConflict(null);
+    setPasteText("");
+    setPasteOpen(false);
+    setScanNotice(`Teks terbaca (gratis): ${filled.join(", ")}.`);
+  }
+
+  async function handlePasteFromClipboard() {
+    setError("");
+    try {
+      if (
+        typeof navigator !== "undefined" &&
+        navigator.clipboard &&
+        typeof navigator.clipboard.readText === "function"
+      ) {
+        const text = await navigator.clipboard.readText();
+        if (text.trim().length > 0) {
+          applyPastedIdentityText(text);
+          return;
+        }
+      }
+    } catch {
+      // Clipboard permission may be blocked on iOS/Android; fall back to manual textarea.
+    }
+    setPasteOpen(true);
+    pasteTextareaRef.current?.focus();
   }
 
   async function submitForm(confirmJoinExistingKk: boolean) {
@@ -478,8 +543,9 @@ export function BeneficiaryModal({
                       </span>
                     </button>
                     <p className="text-center text-[11px] font-medium text-ink-muted">
-                      Taruh KTP tepat di bawah Nomor KK, foto keduanya sekaligus
-                      (1 kredit).
+                      Foto KTP dan bagian atas KK sekaligus — pastikan tulisan{" "}
+                      <strong>No.</strong> di bawah{" "}
+                      <strong>KARTU KELUARGA</strong> tidak tertutup (1 kredit).
                     </p>
                     <div className="grid grid-cols-2 gap-2 pt-0.5">
                       <button
@@ -569,6 +635,61 @@ export function BeneficiaryModal({
                     <span>Hitam-putih di HP &amp; tidak pernah disimpan (ZDR).</span>
                   </p>
                 )}
+              </div>
+            ) : null}
+
+            {activeMode !== "create_family" ? (
+              <div className="space-y-2.5 rounded-2xl border border-line bg-field p-3.5">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <button
+                    className="inline-flex items-center gap-1.5 text-xs font-bold text-ink hover:text-brand"
+                    onClick={() => setPasteOpen((prev) => !prev)}
+                    type="button"
+                  >
+                    <ClipboardPaste
+                      aria-hidden="true"
+                      className="h-4 w-4 text-brand"
+                    />
+                    <span>Tempel Teks dari Live Text / Lens (Gratis)</span>
+                    <ChevronDown
+                      aria-hidden="true"
+                      className={`h-3.5 w-3.5 text-ink-muted transition-transform ${
+                        pasteOpen ? "rotate-180" : ""
+                      }`}
+                    />
+                  </button>
+                  <button
+                    className="inline-flex h-8 shrink-0 items-center gap-1 rounded-full bg-surface px-3 text-[11px] font-bold text-brand ring-1 ring-line transition-colors hover:bg-brand-soft"
+                    onClick={() => void handlePasteFromClipboard()}
+                    type="button"
+                  >
+                    <ClipboardPaste aria-hidden="true" className="h-3 w-3" />
+                    <span>Tempel &amp; Isi</span>
+                  </button>
+                </div>
+
+                {pasteOpen ? (
+                  <div className="space-y-2">
+                    <textarea
+                      className="w-full rounded-2xl border border-line bg-surface px-3.5 py-2.5 text-xs text-ink outline-none placeholder:text-ink-muted focus:border-brand focus:ring-2 focus:ring-brand/15"
+                      onChange={(e) => setPasteText(e.target.value)}
+                      placeholder="Tempel hasil salin teks dari Live Text (iPhone), Google Lens (Android), atau WA..."
+                      ref={pasteTextareaRef}
+                      rows={3}
+                      value={pasteText}
+                    />
+                    <div className="flex justify-end">
+                      <button
+                        className="inline-flex h-9 items-center justify-center gap-1.5 rounded-full bg-brand px-4 text-xs font-bold text-white transition-colors hover:bg-brand-hover disabled:opacity-50"
+                        disabled={!pasteText.trim()}
+                        onClick={() => applyPastedIdentityText(pasteText)}
+                        type="button"
+                      >
+                        <span>Proses Teks</span>
+                      </button>
+                    </div>
+                  </div>
+                ) : null}
               </div>
             ) : null}
 

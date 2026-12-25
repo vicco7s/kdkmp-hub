@@ -306,8 +306,16 @@ export async function scanIdentityDocumentAction(
   let message = "Dokumen berhasil dipindai.";
 
   if (classified.docType === "KTP_KK") {
-    message =
-      "Scan KTP + KK berhasil (1 kredit). Periksa NIK, No. KK, nama, dan alamat sebelum menyimpan.";
+    if (!classified.noKk && classified.nik) {
+      message =
+        "KTP terbaca, tetapi Nomor KK di bawah judul KARTU KELUARGA belum terbaca — isi No. KK manual atau foto ulang lebih jelas.";
+    } else if (classified.noKk && !classified.nik) {
+      message =
+        "Nomor KK terbaca, tetapi NIK KTP belum terbaca — isi NIK manual atau foto ulang lebih jelas.";
+    } else {
+      message =
+        "Scan KTP + KK berhasil (1 kredit). Periksa NIK, No. KK, nama, dan alamat sebelum menyimpan.";
+    }
   } else if (classified.docType === "KK") {
     const upgradeCount = classified.familyMembers.filter(
       (m) => m.kkStatus === "ktp_only",

@@ -32,15 +32,15 @@ Output HANYA JSON valid:
   "family_members": [{"nik": "16 digit", "full_name": "NAMA", "hubungan": "Kepala Keluarga/Istri/Anak"}]
 }`;
 
-export const KTP_KK_COMBINED_PROMPT = `Foto ini berisi Kartu Keluarga (KK) di bagian atas dan KTP di bagian bawah.
+export const KTP_KK_COMBINED_PROMPT = `Foto ini berisi dua dokumen identitas Indonesia: satu Kartu Keluarga (KK) dan satu KTP dalam posisi bebas (bisa bertumpuk atas-bawah, KTP di atas KK, KK di atas KTP, maupun kiri-kanan).
 Tugas Anda HANYA membaca data ringkas untuk pendaftaran 1 warga:
-- Ambil "no_kk" 16 digit dari header Kartu Keluarga (KK).
-- Ambil "nik" 16 digit, "full_name", "address" (jalan/dusun/blok tanpa provinsi/kab/kec), dan "rt_rw" dari KTP (gunakan KK hanya sebagai cadangan jika alamat/RT-RW di KTP kurang jelas).
+- Cari judul besar "KARTU KELUARGA" di mana pun posisinya pada foto, lalu baca angka tepat di bawahnya ("No. XXXXXXXXXXXXXXXX", tepat 16 digit) sebagai "no_kk".
+- Cari kartu KTP (yang memiliki foto wajah serta label "NIK", "Nama", "Alamat", "RT/RW"), lalu baca "nik" (16 digit), "full_name", "address" (jalan/dusun/blok/desa singkat tanpa provinsi/kab/kec), dan "rt_rw" dari KTP (gunakan header KK hanya sebagai cadangan jika alamat/RT-RW di KTP pudar).
 - WAJIB isi "doc_type": "KTP_KK" dan "family_members": [] (jangan membaca seluruh tabel anggota KK).
 Output HANYA JSON valid:
 {
   "doc_type": "KTP_KK",
-  "no_kk": "16 digit dari KK",
+  "no_kk": "16 digit tepat di bawah judul KARTU KELUARGA",
   "nik": "16 digit dari KTP",
   "full_name": "NAMA LENGKAP DARI KTP",
   "rt_rw": "RT xxx / RW xxx",
@@ -114,11 +114,11 @@ export function buildCanvasEncodeLadder(
   }
   if (scanType === "ktp_kk") {
     return [
-      { maxDimension: 1400, quality: 0.86 },
-      { maxDimension: 1400, quality: 0.74 },
-      { maxDimension: 1280, quality: 0.68 },
-      { maxDimension: 1080, quality: 0.62 },
-      { maxDimension: 900, quality: 0.55 },
+      { maxDimension: 1600, quality: 0.88 },
+      { maxDimension: 1600, quality: 0.76 },
+      { maxDimension: 1400, quality: 0.72 },
+      { maxDimension: 1200, quality: 0.64 },
+      { maxDimension: 960, quality: 0.55 },
     ];
   }
   return [
@@ -348,7 +348,8 @@ export function buildVisionOpenRouterRequestBody(input: {
   const kkPrimaryModel = input.configuredKkModel?.trim() || ktpModel;
   const isKk = input.scanType === "kk";
   const isCombined = input.scanType === "ktp_kk";
-  const model = isKk ? kkPrimaryModel : ktpModel;
+  const useStrongModel = isKk || isCombined;
+  const model = useStrongModel ? kkPrimaryModel : ktpModel;
 
   const promptText = isCombined
     ? KTP_KK_COMBINED_PROMPT
@@ -356,13 +357,13 @@ export function buildVisionOpenRouterRequestBody(input: {
       ? `Dokumen ini dipilih sebagai Kartu Keluarga (KK). Baca no_kk 16 digit dan seluruh baris anggota di tabel secara teliti tanpa terlewat.\n${IDENTITY_DOCUMENT_PROMPT}`
       : IDENTITY_DOCUMENT_PROMPT;
 
-  const kkModels = isKk
+  const fallbackModels = useStrongModel
     ? [...new Set([kkPrimaryModel, ...VISION_KK_FALLBACK_MODELS])]
     : undefined;
 
   return {
     model,
-    ...(kkModels ? { models: kkModels } : {}),
+    ...(fallbackModels ? { models: fallbackModels } : {}),
     temperature: 0,
     max_tokens: isKk ? 1500 : isCombined ? 700 : 800,
     provider: { data_collection: "deny" as const, zdr: true as const },
@@ -375,7 +376,7 @@ export function buildVisionOpenRouterRequestBody(input: {
             type: "image_url" as const,
             image_url: {
               url: input.base64Image,
-              detail: isKk || isCombined ? ("high" as const) : ("auto" as const),
+              detail: useStrongModel ? ("high" as const) : ("auto" as const),
             },
           },
         ],
