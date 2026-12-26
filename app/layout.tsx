@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import { Geist, Geist_Mono } from "next/font/google";
+import { getActiveAppTheme } from "@/lib/theme-server";
 import "./globals.css";
 
 const geistSans = Geist({
@@ -18,11 +19,13 @@ export const metadata: Metadata = {
     "Platform operasional multi-KDKMP untuk pengelolaan koperasi desa, dokumen Surat Terima Barang (STB) Agrinas, tim desa, dan layanan terpadu.",
 };
 
-export default function RootLayout({ children }: LayoutProps<"/">) {
+export default async function RootLayout({ children }: LayoutProps<"/">) {
+  const activeTheme = await getActiveAppTheme();
+
   return (
     <html
       lang="id"
-      data-theme="merah"
+      data-theme={activeTheme}
       className={`${geistSans.variable} ${geistMono.variable} h-full antialiased`}
     >
       <body className="min-h-full flex flex-col bg-canvas text-ink">

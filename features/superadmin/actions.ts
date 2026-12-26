@@ -27,6 +27,12 @@ import {
 import { auth } from "@/lib/auth/server";
 import { type ActionResult, isValidUuid } from "@/lib/format";
 import {
+  APP_THEME_PRESETS,
+  APP_THEME_SETTING_KEY,
+  isValidAppTheme,
+  type AppThemeKey,
+} from "@/lib/theme";
+import {
   isValidKoperasiRole,
   validateCreateUserInput,
   validateCreditAdjustmentInput,
@@ -1928,6 +1934,58 @@ export async function rejectPendingUserAction(
     return {
       success: false,
       message: "Gagal menghapus akun pengguna. Coba lagi.",
+      data: null,
+    };
+  }
+}
+
+/**
+ * Updates the global application color theme preset stored in `app_settings`.
+ */
+export async function updateAppThemeAction(
+  formData: FormData,
+): Promise<ActionResult<{ theme: AppThemeKey }>> {
+  const guard = await requireSuperadminAction();
+  if (!guard.ok) {
+    return { success: false, message: guard.response.message, data: null };
+  }
+
+  const rawTheme = readFormString(formData, "theme").trim().toLowerCase();
+  if (!isValidAppTheme(rawTheme)) {
+    return {
+      success: false,
+      message: "Pilihan tema warna tidak valid.",
+      data: null,
+    };
+  }
+
+  try {
+    await db
+      .insert(appSettings)
+      .values({
+        key: APP_THEME_SETTING_KEY,
+        value: rawTheme,
+        updatedAt: new Date(),
+      })
+      .onConflictDoUpdate({
+        target: appSettings.key,
+        set: {
+          value: rawTheme,
+          updatedAt: new Date(),
+        },
+      });
+
+    revalidatePath("/", "layout");
+
+    return {
+      success: true,
+      message: `Tema aplikasi berhasil diubah ke ${APP_THEME_PRESETS[rawTheme].label}.`,
+      data: { theme: rawTheme },
+    };
+  } catch {
+    return {
+      success: false,
+      message: "Gagal menyimpan tema aplikasi. Coba lagi.",
       data: null,
     };
   }

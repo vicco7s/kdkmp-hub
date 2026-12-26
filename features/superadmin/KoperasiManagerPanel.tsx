@@ -7,10 +7,12 @@ import {
   AlertTriangle,
   ArrowUpRight,
   Building2,
+  Check,
   CheckCircle2,
   ChevronDown,
   FileText,
   Loader2,
+  Palette,
   Pencil,
   Plus,
   Power,
@@ -28,9 +30,15 @@ import {
 } from "@/lib/auth/modules";
 import { slugifyKoperasiName } from "@/lib/format";
 import {
+  APP_THEME_KEYS,
+  APP_THEME_PRESETS,
+  type AppThemeKey,
+} from "@/lib/theme";
+import {
   createKoperasiAction,
   toggleKoperasiActiveAction,
   toggleKoperasiModuleAction,
+  updateAppThemeAction,
   updateKoperasiAction,
 } from "./actions";
 import type { KoperasiSummaryItem } from "./types";
@@ -44,6 +52,7 @@ type KoperasiManagerPanelProps = {
   koperasis: KoperasiSummaryItem[];
   totalActiveMembers: number;
   pendingUsersCount: number;
+  currentTheme: AppThemeKey;
 };
 
 function isSafeLogoUrl(url: string | null): url is string {
@@ -95,12 +104,21 @@ export function KoperasiManagerPanel({
   koperasis,
   totalActiveMembers,
   pendingUsersCount,
+  currentTheme,
 }: KoperasiManagerPanelProps) {
   const [searchQuery, setSearchQuery] = useState("");
   const [statusFilter, setStatusFilter] = useState<"ALL" | "ACTIVE" | "INACTIVE">(
     "ALL",
   );
   const [feedback, setFeedback] = useState<Feedback | null>(null);
+
+  // Theme switcher modal state
+  const [isThemeModalOpen, setIsThemeModalOpen] = useState(false);
+  const [activeTheme, setActiveTheme] = useState<AppThemeKey>(currentTheme);
+  const [savingThemeKey, setSavingThemeKey] = useState<AppThemeKey | null>(
+    null,
+  );
+  const [isThemePending, startThemeTransition] = useTransition();
 
   // Create modal state
   const [isCreateOpen, setIsCreateOpen] = useState(false);
@@ -136,15 +154,26 @@ export function KoperasiManagerPanel({
 
   useEffect(() => {
     const hasModal =
-      isCreateOpen || editingKoperasi !== null || confirmToggleTarget !== null;
+      isCreateOpen ||
+      editingKoperasi !== null ||
+      confirmToggleTarget !== null ||
+      isThemeModalOpen;
     if (!hasModal) return;
 
     function onKeyDown(event: KeyboardEvent) {
       if (event.key !== "Escape") return;
-      if (isCreatePending || isEditPending || isTogglePending) return;
+      if (
+        isCreatePending ||
+        isEditPending ||
+        isTogglePending ||
+        isThemePending
+      ) {
+        return;
+      }
       setIsCreateOpen(false);
       setEditingKoperasi(null);
       setConfirmToggleTarget(null);
+      setIsThemeModalOpen(false);
     }
 
     window.addEventListener("keydown", onKeyDown);
@@ -153,10 +182,37 @@ export function KoperasiManagerPanel({
     isCreateOpen,
     editingKoperasi,
     confirmToggleTarget,
+    isThemeModalOpen,
     isCreatePending,
     isEditPending,
     isTogglePending,
+    isThemePending,
   ]);
+
+  function handleSelectTheme(nextTheme: AppThemeKey) {
+    if (nextTheme === activeTheme || isThemePending) return;
+    const prevTheme = activeTheme;
+
+    setActiveTheme(nextTheme);
+    setSavingThemeKey(nextTheme);
+    setFeedback(null);
+    document.documentElement.setAttribute("data-theme", nextTheme);
+
+    const formData = new FormData();
+    formData.set("theme", nextTheme);
+
+    startThemeTransition(async () => {
+      const result = await updateAppThemeAction(formData);
+      setSavingThemeKey(null);
+      if (!result.success) {
+        setActiveTheme(prevTheme);
+        document.documentElement.setAttribute("data-theme", prevTheme);
+        setFeedback({ kind: "error", message: result.message });
+        return;
+      }
+      setFeedback({ kind: "success", message: result.message });
+    });
+  }
 
   const metrics = useMemo(() => {
     const activeCount = koperasis.filter((item) => item.isActive).length;
@@ -313,14 +369,32 @@ export function KoperasiManagerPanel({
           </p>
         </div>
 
-        <button
-          type="button"
-          onClick={openCreateModal}
-          className="inline-flex h-12 shrink-0 items-center justify-center gap-2 rounded-full bg-brand px-5 text-sm font-semibold text-white shadow-cta transition-colors hover:bg-brand-hover focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand"
-        >
-          <Plus aria-hidden="true" className="h-4 w-4" />
-          <span>Tambah KDKMP</span>
-        </button>
+        <div className="flex shrink-0 items-center gap-2">
+          <button
+            type="button"
+            onClick={() => setIsThemeModalOpen(true)}
+            className="inline-flex h-12 shrink-0 items-center justify-center gap-2 rounded-full border border-line bg-white px-4 text-sm font-semibold text-ink shadow-card-sm transition-colors hover:bg-field-hover focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand"
+          >
+            <Palette aria-hidden="true" className="h-4 w-4 text-brand" />
+            <span
+              aria-hidden="true"
+              className="size-3 rounded-full border border-black/10"
+              style={{
+                backgroundColor: APP_THEME_PRESETS[activeTheme].swatchBrand,
+              }}
+            />
+            <span>Tema</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={openCreateModal}
+            className="inline-flex h-12 shrink-0 items-center justify-center gap-2 rounded-full bg-brand px-5 text-sm font-semibold text-white shadow-cta transition-colors hover:bg-brand-hover focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand"
+          >
+            <Plus aria-hidden="true" className="h-4 w-4" />
+            <span>Tambah KDKMP</span>
+          </button>
+        </div>
       </div>
 
       {/* Feedback Banner */}
@@ -1209,6 +1283,115 @@ export function KoperasiManagerPanel({
                 ) : null}
                 <span>Ya, Nonaktifkan</span>
               </button>
+            </div>
+          </div>
+        </div>
+      ) : null}
+
+      {/* Global Theme Switcher Modal */}
+      {isThemeModalOpen ? (
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="modal-app-theme-title"
+          className="fixed inset-0 z-50 flex items-end justify-center bg-black/50 p-0 sm:items-center sm:p-4"
+          onClick={(e) => {
+            if (e.target === e.currentTarget && !isThemePending) {
+              setIsThemeModalOpen(false);
+            }
+          }}
+        >
+          <div className="max-h-[90dvh] w-full max-w-lg overflow-y-auto rounded-t-3xl border border-line bg-white shadow-xl sm:rounded-3xl">
+            <div className="sticky top-0 z-10 flex items-center justify-between gap-3 border-b border-line bg-white px-5 py-4">
+              <div className="flex items-center gap-2.5">
+                <div className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-brand-soft text-brand">
+                  <Palette className="h-4 w-4" aria-hidden="true" />
+                </div>
+                <div>
+                  <h2
+                    id="modal-app-theme-title"
+                    className="text-base font-bold text-ink"
+                  >
+                    Tema Warna KDKMP Hub
+                  </h2>
+                  <p className="text-xs text-ink-muted">
+                    Perubahan berlaku langsung untuk seluruh pengguna.
+                  </p>
+                </div>
+              </div>
+              <button
+                type="button"
+                aria-label="Tutup modal tema"
+                disabled={isThemePending}
+                onClick={() => setIsThemeModalOpen(false)}
+                className="inline-flex h-9 w-9 items-center justify-center rounded-full bg-field text-ink-muted transition-colors hover:bg-field-hover hover:text-ink disabled:opacity-50"
+              >
+                <X className="h-4 w-4" aria-hidden="true" />
+              </button>
+            </div>
+
+            <div className="space-y-2.5 p-5">
+              {APP_THEME_KEYS.map((key) => {
+                const preset = APP_THEME_PRESETS[key];
+                const isSelected = activeTheme === key;
+                const isSavingThis = savingThemeKey === key;
+
+                return (
+                  <button
+                    key={key}
+                    type="button"
+                    disabled={isThemePending}
+                    onClick={() => handleSelectTheme(key)}
+                    className={`flex w-full items-center justify-between gap-3 rounded-2xl border p-3.5 text-left transition-colors disabled:opacity-70 ${
+                      isSelected
+                        ? "border-brand bg-brand-soft/60"
+                        : "border-line bg-canvas hover:bg-field-hover"
+                    }`}
+                  >
+                    <div className="flex min-w-0 items-center gap-3">
+                      <span
+                        aria-hidden="true"
+                        className="flex shrink-0 items-center -space-x-1.5"
+                      >
+                        <span
+                          className="size-7 rounded-full border-2 border-white shadow-xs"
+                          style={{ backgroundColor: preset.swatchBrand }}
+                        />
+                        <span
+                          className="size-6 rounded-full border-2 border-white shadow-xs"
+                          style={{ backgroundColor: preset.swatchAccent }}
+                        />
+                        <span
+                          className="size-5 rounded-full border border-black/10"
+                          style={{ backgroundColor: preset.swatchCanvas }}
+                        />
+                      </span>
+
+                      <div className="min-w-0">
+                        <p className="truncate text-sm font-bold text-ink">
+                          {preset.label}
+                        </p>
+                        <p className="truncate text-xs text-ink-muted">
+                          {preset.description}
+                        </p>
+                      </div>
+                    </div>
+
+                    <span className="shrink-0">
+                      {isSavingThis ? (
+                        <Loader2
+                          aria-hidden="true"
+                          className="h-4 w-4 animate-spin text-brand"
+                        />
+                      ) : isSelected ? (
+                        <span className="inline-flex h-7 w-7 items-center justify-center rounded-full bg-brand text-white">
+                          <Check aria-hidden="true" className="h-4 w-4" />
+                        </span>
+                      ) : null}
+                    </span>
+                  </button>
+                );
+              })}
             </div>
           </div>
         </div>

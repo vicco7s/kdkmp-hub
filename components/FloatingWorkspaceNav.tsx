@@ -244,7 +244,7 @@ export function FloatingWorkspaceNav({
 
     return (
       <div
-        className={`flex items-center justify-between gap-1 rounded-full border border-line bg-white/95 px-2.5 py-2 shadow-nav backdrop-blur-md ${
+        className={`flex items-center justify-between gap-1 rounded-full border border-white/75 bg-white/60 px-2.5 py-2 shadow-[0_12px_32px_color-mix(in_srgb,var(--brand)_14%,transparent),inset_0_1px_1px_rgba(255,255,255,0.85)] ring-1 ring-black/[0.06] backdrop-blur-xl backdrop-saturate-150 ${
           kind === "tablet" ? "mx-auto max-w-xl px-3.5" : "mx-auto max-w-md"
         }`}
       >
@@ -261,12 +261,12 @@ export function FloatingWorkspaceNav({
               className={`flex min-h-12 min-w-0 flex-1 flex-col items-center justify-center gap-1 rounded-full px-1 py-0.5 text-center transition ${
                 isActive
                   ? "font-bold text-brand"
-                  : "font-medium text-ink-faint hover:text-ink"
+                  : "font-medium text-ink/75 hover:text-ink"
               }`}
             >
               <span
                 className={`relative inline-flex items-center justify-center rounded-full px-3 py-1 transition-colors ${
-                  isActive ? "bg-brand text-white" : ""
+                  isActive ? "bg-brand text-white shadow-sm ring-1 ring-white/20" : ""
                 }`}
               >
                 <WorkspaceNavIcon
@@ -296,12 +296,12 @@ export function FloatingWorkspaceNav({
             className={`flex min-h-12 min-w-0 flex-1 flex-col items-center justify-center gap-1 rounded-full px-1 py-0.5 text-center transition ${
               moreActive
                 ? "font-bold text-brand"
-                : "font-medium text-ink-faint hover:text-ink"
+                : "font-medium text-ink/75 hover:text-ink"
             }`}
           >
             <span
               className={`relative inline-flex items-center justify-center rounded-full px-3 py-1 transition-colors ${
-                moreActive ? "bg-brand text-white" : ""
+                moreActive ? "bg-brand text-white shadow-sm ring-1 ring-white/20" : ""
               }`}
             >
               <LayoutGrid
@@ -337,7 +337,7 @@ export function FloatingWorkspaceNav({
           <div
             role="menu"
             aria-label="Menu tambahan"
-            className="fixed inset-x-4 bottom-[calc(max(0.75rem,env(safe-area-inset-bottom))+5.1rem)] z-40 mx-auto max-w-md rounded-3xl border border-line bg-white p-2.5 shadow-popover"
+            className="fixed inset-x-4 bottom-[calc(max(0.75rem,env(safe-area-inset-bottom))+5.1rem)] z-40 mx-auto max-w-md rounded-3xl border border-white/75 bg-white/78 p-2.5 shadow-popover ring-1 ring-black/[0.06] backdrop-blur-xl backdrop-saturate-150"
           >
             <div className="mb-1 flex items-center justify-between border-b border-slate-100 px-2.5 pb-1.5 pt-1">
               <span className="text-[11px] font-extrabold uppercase tracking-wider text-slate-500">

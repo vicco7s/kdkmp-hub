@@ -13,6 +13,7 @@ import { KoperasiManagerPanel } from "@/features/superadmin/KoperasiManagerPanel
 import type { KoperasiSummaryItem } from "@/features/superadmin/types";
 import { requireSuperadminPage } from "@/lib/auth/guards";
 import { parseEnabledModules } from "@/lib/auth/modules";
+import { getActiveAppTheme } from "@/lib/theme-server";
 
 export const metadata: Metadata = {
   title: "Kelola Koperasi — Panel Superadmin | KDKMP Hub",
@@ -40,7 +41,7 @@ async function SuperadminKoperasiContent() {
   await connection();
   await requireSuperadminPage();
 
-  const [koperasiRows, memberCounts, stbCounts, pendingRows] =
+  const [koperasiRows, memberCounts, stbCounts, pendingRows, activeTheme] =
     await Promise.all([
       db.select().from(koperasis).orderBy(asc(koperasis.name)),
       db
@@ -73,6 +74,7 @@ async function SuperadminKoperasiContent() {
             ),
           ),
         ),
+      getActiveAppTheme(),
     ]);
 
   const memberCountMap = new Map(
@@ -115,6 +117,7 @@ async function SuperadminKoperasiContent() {
       koperasis={items}
       totalActiveMembers={totalActiveMembers}
       pendingUsersCount={pendingRows[0]?.count ?? 0}
+      currentTheme={activeTheme}
     />
   );
 }
