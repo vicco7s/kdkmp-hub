@@ -190,25 +190,19 @@ export async function searchBeneficiariesForCashierAction(
   const cleanSearch = rawQuery.replace(/[%_]/g, "").trim();
   const digitsOnly = rawQuery.replace(/\D/g, "");
 
-  if (rawQuery.length < 2 || (!cleanSearch && digitsOnly.length < 2)) {
-    return {
-      success: true,
-      message: "Masukkan minimal 2 karakter nama atau digit NIK/No. KK.",
-      data: [],
-    };
-  }
-
   const pattern = `%${cleanSearch}%`;
   const digitPattern = `%${digitsOnly}%`;
 
-  const searchFilter =
-    digitsOnly.length >= 2 && cleanSearch !== digitsOnly
+  const hasSearchTerm = cleanSearch.length > 0 || digitsOnly.length > 0;
+  const searchFilter = !hasSearchTerm
+    ? undefined
+    : digitsOnly.length >= 1 && cleanSearch !== digitsOnly
       ? or(
           ilike(beneficiaries.fullName, pattern),
           like(beneficiaries.nik, digitPattern),
           like(beneficiaries.noKk, digitPattern),
         )
-      : digitsOnly.length >= 2
+      : digitsOnly.length >= 1
         ? or(
             like(beneficiaries.nik, digitPattern),
             like(beneficiaries.noKk, digitPattern),
@@ -230,14 +224,19 @@ export async function searchBeneficiariesForCashierAction(
     })
     .from(beneficiaries)
     .where(
-      and(
-        eq(beneficiaries.koperasiId, koperasiId),
-        eq(beneficiaries.isActive, true),
-        searchFilter,
-      ),
+      searchFilter
+        ? and(
+            eq(beneficiaries.koperasiId, koperasiId),
+            eq(beneficiaries.isActive, true),
+            searchFilter,
+          )
+        : and(
+            eq(beneficiaries.koperasiId, koperasiId),
+            eq(beneficiaries.isActive, true),
+          ),
     )
     .orderBy(asc(beneficiaries.fullName))
-    .limit(10);
+    .limit(15);
 
   if (matched.length === 0) {
     return {

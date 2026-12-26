@@ -6,16 +6,19 @@ import {
   Check,
   CheckCircle2,
   ChevronDown,
+  ChevronRight,
   ChevronUp,
   Clock,
   Copy,
   ExternalLink,
   LoaderCircle,
+  Minus,
   PackageOpen,
   Plus,
   Search,
   ShieldAlert,
   UserPlus,
+  X,
 } from "lucide-react";
 import { formatDateTimeIndonesia } from "@/lib/format";
 import {
@@ -102,12 +105,13 @@ export function PenyaluranTab({
   }, []);
 
   useEffect(() => {
-    const trimmed = query.trim();
-    if (!effectiveBatchId || trimmed.length < 2) {
+    if (!effectiveBatchId) {
       return;
     }
 
+    const trimmed = query.trim();
     let cancelled = false;
+    const delay = trimmed.length === 0 ? 0 : 220;
     const timer = setTimeout(async () => {
       setSearching(true);
       setErrorMessage("");
@@ -125,15 +129,9 @@ export function PenyaluranTab({
         }
         setResults(res.data);
         setSearchMessage(res.data.length === 0 ? res.message : "");
-        if (res.data.length === 1) {
-          const onlyId = res.data[0]?.id ?? "";
-          setSelectedBenId(onlyId);
-          setQuantity(1);
-          setMapConfirmed(false);
-        } else if (!res.data.some((item) => item.id === selectedBenId)) {
-          setSelectedBenId("");
-          setMapConfirmed(false);
-        }
+        setSelectedBenId((current) =>
+          current && res.data.some((item) => item.id === current) ? current : "",
+        );
       } catch {
         if (!cancelled) {
           setErrorMessage("Gagal mencari warga. Periksa koneksi Anda.");
@@ -141,13 +139,13 @@ export function PenyaluranTab({
       } finally {
         if (!cancelled) setSearching(false);
       }
-    }, 280);
+    }, delay);
 
     return () => {
       cancelled = true;
       clearTimeout(timer);
     };
-  }, [slug, query, effectiveBatchId, selectedBenId, refreshKey]);
+  }, [slug, query, effectiveBatchId, refreshKey]);
 
   async function handleSubmitTransaction(mapAction?: "SYNCED" | "PENDING") {
     if (!activeBatch || !selectedBeneficiary) return;
@@ -292,7 +290,8 @@ export function PenyaluranTab({
 
   return (
     <div className="space-y-5">
-      <section className="rounded-3xl border border-line bg-surface shadow-card">
+      {pendingMapTransactions.length > 0 ? (
+        <section className="rounded-3xl border border-line bg-surface shadow-card">
         <button
           aria-expanded={queueOpen}
           className="flex w-full items-center justify-between gap-3 px-4 py-3.5 text-left sm:px-6"
@@ -567,7 +566,8 @@ export function PenyaluranTab({
             )}
           </div>
         ) : null}
-      </section>
+        </section>
+      ) : null}
 
       <section className="rounded-3xl border border-line bg-surface p-4 shadow-card sm:p-6">
         <p className="mb-3 text-sm font-bold text-ink">Pilih Batch Aktif</p>
@@ -645,15 +645,15 @@ export function PenyaluranTab({
       </section>
 
       <section className="rounded-3xl border border-line bg-surface p-4 shadow-card sm:p-6">
-        <div className="mb-3 flex flex-col justify-between gap-2 sm:flex-row sm:items-center">
-          <p className="text-sm font-bold text-ink">Cari Warga Penerima</p>
+        <div className="mb-3 flex items-center justify-between gap-2">
+          <p className="text-sm font-bold text-ink">Pilih Warga Penerima</p>
           <button
-            className="inline-flex h-10 items-center gap-1.5 self-start rounded-full bg-brand-soft px-4 text-xs font-bold text-brand transition-colors hover:bg-brand-soft-hover sm:self-auto"
+            className="inline-flex h-9 shrink-0 items-center gap-1.5 rounded-full bg-brand-soft px-3.5 text-xs font-bold text-brand transition-colors hover:bg-brand-soft-hover"
             onClick={() => onOpenQuickAdd(query)}
             type="button"
           >
             <UserPlus aria-hidden="true" className="h-3.5 w-3.5" />
-            <span>+ Daftar Warga</span>
+            <span>Daftar Warga</span>
           </button>
         </div>
 
@@ -674,21 +674,15 @@ export function PenyaluranTab({
             onChange={(e) => {
               const nextVal = e.target.value;
               setQuery(nextVal);
-              if (nextVal.trim().length < 2) {
-                setResults([]);
-                setSearchMessage("");
-                setSelectedBenId("");
-                setMapConfirmed(false);
-                setErrorMessage("");
-              }
+              setErrorMessage("");
             }}
-            placeholder="Ketik nama warga, NIK, atau Nomor KK (min. 2 karakter)..."
+            placeholder="Cari nama warga, NIK, atau No. KK..."
             type="search"
             value={query}
           />
         </div>
 
-        {errorMessage ? (
+        {errorMessage && !selectedBeneficiary ? (
           <div
             className="mt-3 rounded-2xl border border-red-200 bg-red-50 px-4 py-3 text-sm font-medium text-red-800"
             role="alert"
@@ -697,7 +691,7 @@ export function PenyaluranTab({
           </div>
         ) : null}
 
-        {searchMessage && query.trim().length >= 2 && !searching ? (
+        {searchMessage && !searching ? (
           <div className="mt-3 flex flex-col items-start justify-between gap-3 rounded-2xl border border-line bg-field p-4 sm:flex-row sm:items-center">
             <p className="text-sm font-medium text-ink">{searchMessage}</p>
             <button
@@ -714,24 +708,65 @@ export function PenyaluranTab({
         {results.length > 0 ? (
           <div className="mt-4 space-y-2.5">
             {results.map((item) => {
-              const isSelected = item.id === selectedBenId;
               const isBlockedKk = item.requiresOfficialKkBlocked;
               const isLocked = isBlockedKk || item.remainingQuota <= 0;
               const remainingBatch = Math.max(0, item.maxQuota - item.usedQuota);
               const showMonthlyQuota =
                 item.remainingMonth !== null && item.maxMonthlyQuota !== null;
 
+              if (isBlockedKk) {
+                return (
+                  <div
+                    className="space-y-2.5 rounded-2xl border border-red-200 bg-red-50/50 p-4"
+                    key={item.id}
+                  >
+                    <div className="flex flex-wrap items-center gap-2">
+                      <span className="text-sm font-extrabold text-ink">
+                        {item.fullName}
+                      </span>
+                      <span className="inline-flex items-center gap-1 rounded-full bg-amber-100 px-2 py-0.5 text-[10px] font-bold text-amber-800">
+                        <AlertTriangle
+                          aria-hidden="true"
+                          className="h-3 w-3"
+                        />
+                        KTP Saja
+                      </span>
+                    </div>
+                    <p className="text-xs text-ink-muted">
+                      NIK:{" "}
+                      <span className="font-mono font-semibold text-ink">
+                        {item.nik}
+                      </span>{" "}
+                      • {item.rtRw}
+                    </p>
+                    <p
+                      className="rounded-xl border border-red-200 bg-red-100/80 px-3 py-2 text-xs font-semibold text-red-900"
+                      role="alert"
+                    >
+                      Wajib Nomor KK resmi 16 digit sebelum mengambil komoditas
+                      ini.
+                    </p>
+                    {onEditBeneficiary ? (
+                      <button
+                        className="inline-flex h-9 items-center justify-center rounded-full bg-red-700 px-4 text-xs font-bold text-white transition-colors hover:bg-red-800"
+                        onClick={() => onEditBeneficiary(item)}
+                        type="button"
+                      >
+                        Lengkapi No. KK Warga
+                      </button>
+                    ) : null}
+                  </div>
+                );
+              }
+
               return (
                 <button
                   className={`w-full rounded-2xl border p-4 text-left transition-colors ${
-                    isSelected
-                      ? isBlockedKk
-                        ? "border-red-400 bg-red-50/70 ring-1 ring-red-400"
-                        : "border-brand bg-brand-soft/60 ring-1 ring-brand"
-                      : isLocked
-                        ? "border-red-200 bg-red-50/40"
-                        : "border-line bg-surface hover:bg-field-hover"
+                    isLocked
+                      ? "cursor-not-allowed border-red-200 bg-red-50/40"
+                      : "border-line bg-surface hover:border-brand/40 hover:bg-field-hover"
                   }`}
+                  disabled={isLocked}
                   key={item.id}
                   onClick={() => {
                     setSelectedBenId(item.id);
@@ -741,17 +776,17 @@ export function PenyaluranTab({
                   }}
                   type="button"
                 >
-                  <div className="flex flex-col justify-between gap-2 sm:flex-row sm:items-start">
-                    <div>
-                      <div className="flex flex-wrap items-center gap-2">
+                  <div className="flex items-center justify-between gap-3">
+                    <div className="min-w-0 flex-1 space-y-1">
+                      <div className="flex flex-wrap items-center gap-1.5">
                         <span className="text-sm font-extrabold text-ink">
                           {item.fullName}
                         </span>
-                        <span className="rounded-full bg-field px-2 py-0.5 text-[11px] font-bold text-ink-muted">
+                        <span className="rounded-full bg-field px-2 py-0.5 text-[10px] font-bold text-ink-muted">
                           {item.category === "UMKM" ? "UMKM" : "Rumah Tangga"}
                         </span>
                         {!item.hasValidKk ? (
-                          <span className="inline-flex items-center gap-1 rounded-full bg-amber-100 px-2 py-0.5 text-[11px] font-bold text-amber-800">
+                          <span className="inline-flex items-center gap-1 rounded-full bg-amber-100 px-2 py-0.5 text-[10px] font-bold text-amber-800">
                             <AlertTriangle
                               aria-hidden="true"
                               className="h-3 w-3"
@@ -761,7 +796,7 @@ export function PenyaluranTab({
                         ) : null}
                         {item.enableMapCompanion ? (
                           <span
-                            className={`rounded-full px-2 py-0.5 text-[11px] font-bold ${
+                            className={`rounded-full px-2 py-0.5 text-[10px] font-bold ${
                               item.isRegisteredMap
                                 ? "bg-emerald-100 text-emerald-800"
                                 : "bg-amber-100 text-amber-900"
@@ -771,17 +806,15 @@ export function PenyaluranTab({
                           </span>
                         ) : null}
                       </div>
-                      <p className="mt-1 text-xs text-ink-muted">
+                      <p className="text-xs text-ink-muted">
                         NIK:{" "}
                         <span className="font-mono font-semibold text-ink">
                           {item.nik}
                         </span>{" "}
                         • {item.rtRw}
                       </p>
-                    </div>
-                    <div className="shrink-0 text-left sm:text-right">
                       <span
-                        className={`inline-flex items-center gap-1 rounded-full px-2.5 py-1 text-xs font-bold ${
+                        className={`inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-[11px] font-bold ${
                           isLocked
                             ? "bg-red-100 text-red-800"
                             : "bg-emerald-100 text-emerald-800"
@@ -790,12 +823,12 @@ export function PenyaluranTab({
                         {isLocked ? (
                           <ShieldAlert
                             aria-hidden="true"
-                            className="h-3.5 w-3.5"
+                            className="h-3 w-3"
                           />
                         ) : (
                           <CheckCircle2
                             aria-hidden="true"
-                            className="h-3.5 w-3.5"
+                            className="h-3 w-3"
                           />
                         )}
                         {showMonthlyQuota
@@ -803,17 +836,14 @@ export function PenyaluranTab({
                           : `${item.quotaPeriod === "rolling_7d" ? "Sisa 7 Hari" : "Sisa Batch"}: ${remainingBatch}/${item.maxQuota} ${item.unit}`}
                       </span>
                     </div>
+                    {!isLocked ? (
+                      <ChevronRight
+                        aria-hidden="true"
+                        className="h-5 w-5 shrink-0 text-ink-muted"
+                      />
+                    ) : null}
                   </div>
-                  {isBlockedKk ? (
-                    <p
-                      className="mt-2 rounded-xl border border-red-200 bg-red-100/90 px-3 py-2 text-xs font-bold text-red-900"
-                      role="alert"
-                    >
-                      Diblokir: Komoditas ini wajib Nomor KK resmi 16 digit.
-                      Warga berstatus KTP Saja tidak dapat menerima sebelum No.
-                      KK dilengkapi.
-                    </p>
-                  ) : item.quotaLockMessage ? (
+                  {item.quotaLockMessage ? (
                     <p className="mt-2 rounded-xl bg-red-100/80 px-3 py-2 text-xs font-semibold text-red-800">
                       {item.quotaLockMessage}
                     </p>
@@ -823,131 +853,120 @@ export function PenyaluranTab({
             })}
           </div>
         ) : null}
+      </section>
 
-        {selectedBeneficiary && selectedBeneficiary.requiresOfficialKkBlocked ? (
-          <div
-            className="mt-5 flex items-start gap-3 rounded-2xl border border-red-300 bg-red-50 p-4 text-sm text-red-900"
-            role="alert"
-          >
-            <ShieldAlert
-              aria-hidden="true"
-              className="mt-0.5 h-5 w-5 shrink-0 text-red-700"
-            />
-            <div className="space-y-2">
-              <p className="font-extrabold">
-                Penyaluran Diblokir — Wajib Nomor KK Resmi
-              </p>
-              <p className="text-xs leading-relaxed text-red-800">
-                {selectedBeneficiary.fullName} masih berstatus{" "}
-                <strong>KTP Saja</strong>. Lengkapi Nomor KK resmi 16 digit
-                terlebih dahulu sebelum menyerahkan komoditas ini.
-              </p>
-              {onEditBeneficiary ? (
-                <button
-                  className="inline-flex h-10 items-center justify-center rounded-full bg-red-700 px-4 text-xs font-bold text-white transition-colors hover:bg-red-800"
-                  onClick={() => onEditBeneficiary(selectedBeneficiary)}
-                  type="button"
-                >
-                  Lengkapi No. KK Warga
-                </button>
-              ) : null}
-            </div>
-          </div>
-        ) : null}
-
-        {selectedBeneficiary &&
-        activeBatch &&
-        !selectedBeneficiary.requiresOfficialKkBlocked &&
-        maxAllowedQty > 0 ? (
-          <div className="mt-5 space-y-4 rounded-3xl border border-line bg-brand-soft/45 p-4 sm:p-5">
-            <p className="text-xs font-bold uppercase tracking-wider text-brand">
-              Konfirmasi Penyerahan
-            </p>
-
-            <div className="flex flex-col justify-between gap-4 sm:flex-row sm:items-end">
-              <div className="space-y-1">
-                <p className="text-base font-extrabold text-ink">
-                  {selectedBeneficiary.fullName}
+      {selectedBeneficiary &&
+      activeBatch &&
+      !selectedBeneficiary.requiresOfficialKkBlocked &&
+      maxAllowedQty > 0 ? (
+        <div
+          aria-modal="true"
+          className="fixed inset-0 z-50 flex items-end justify-center bg-black/50 p-0 backdrop-blur-[2px] sm:items-center sm:p-4"
+          role="dialog"
+        >
+          <div className="flex max-h-[92vh] w-full max-w-lg flex-col overflow-hidden rounded-t-3xl border border-line bg-surface shadow-xl sm:rounded-3xl">
+            <div className="flex shrink-0 items-start justify-between gap-3 border-b border-line bg-surface px-5 py-4">
+              <div className="min-w-0">
+                <p className="text-[11px] font-bold uppercase tracking-wider text-brand">
+                  Konfirmasi Penyerahan
                 </p>
-                <p className="text-sm text-ink-muted">
+                <h3 className="truncate text-base font-extrabold text-ink sm:text-lg">
+                  {selectedBeneficiary.fullName}
+                </h3>
+                <p className="text-xs font-medium text-ink-muted">
                   {activeBatch.commodityName} • {formatRupiah(activeBatch.price)}{" "}
                   / {activeBatch.unit}
                 </p>
-                <div className="flex items-center gap-2 pt-1">
-                  <label
-                    className="text-xs font-bold text-ink"
-                    htmlFor="tx-qty"
-                  >
-                    Jumlah:
-                  </label>
-                  <input
-                    className="h-11 w-24 rounded-2xl border border-line bg-surface px-3 text-center text-sm font-extrabold text-ink outline-none focus:border-brand focus:ring-2 focus:ring-brand/20"
-                    id="tx-qty"
-                    max={maxAllowedQty}
-                    min={1}
-                    onChange={(e) => {
-                      const val = Number(e.target.value);
-                      if (Number.isFinite(val)) {
-                        setQuantity(
-                          Math.max(1, Math.min(maxAllowedQty, Math.floor(val))),
-                        );
+              </div>
+              <button
+                aria-label="Tutup konfirmasi penyerahan"
+                className="inline-flex size-9 shrink-0 items-center justify-center rounded-full bg-field text-ink-muted transition-colors hover:bg-field-hover hover:text-ink"
+                disabled={submitting}
+                onClick={() => {
+                  setSelectedBenId("");
+                  setMapConfirmed(false);
+                  setErrorMessage("");
+                }}
+                type="button"
+              >
+                <X aria-hidden="true" className="h-4 w-4" />
+              </button>
+            </div>
+
+            <div className="flex-1 space-y-4 overflow-y-auto px-5 py-4">
+              {errorMessage ? (
+                <div
+                  className="rounded-2xl border border-red-200 bg-red-50 px-4 py-3 text-xs font-semibold text-red-800 sm:text-sm"
+                  role="alert"
+                >
+                  {errorMessage}
+                </div>
+              ) : null}
+
+              <div className="flex items-center justify-between gap-3 rounded-2xl bg-field px-4 py-3">
+                <div>
+                  <p className="text-[11px] font-bold uppercase tracking-wide text-ink-muted">
+                    Jumlah ({activeBatch.unit})
+                  </p>
+                  <div className="mt-1.5 flex items-center gap-2">
+                    <button
+                      aria-label="Kurangi jumlah"
+                      className="inline-flex size-10 items-center justify-center rounded-full border border-line bg-surface text-ink hover:bg-field-hover disabled:opacity-40"
+                      disabled={quantity <= 1}
+                      onClick={() => setQuantity((prev) => Math.max(1, prev - 1))}
+                      type="button"
+                    >
+                      <Minus aria-hidden="true" className="h-4 w-4" />
+                    </button>
+                    <span className="min-w-8 text-center text-base font-extrabold tabular-nums text-ink">
+                      {quantity}
+                    </span>
+                    <button
+                      aria-label="Tambah jumlah"
+                      className="inline-flex size-10 items-center justify-center rounded-full border border-line bg-surface text-ink hover:bg-field-hover disabled:opacity-40"
+                      disabled={quantity >= maxAllowedQty}
+                      onClick={() =>
+                        setQuantity((prev) =>
+                          Math.min(maxAllowedQty, prev + 1),
+                        )
                       }
-                    }}
-                    type="number"
-                    value={quantity}
-                  />
-                  <span className="text-xs font-semibold text-ink-muted">
-                    {activeBatch.unit} (maks. {maxAllowedQty})
-                  </span>
+                      type="button"
+                    >
+                      <Plus aria-hidden="true" className="h-4 w-4" />
+                    </button>
+                  </div>
+                </div>
+
+                <div className="text-right">
+                  <p className="text-[11px] font-bold uppercase tracking-wide text-ink-muted">
+                    Total Tebus
+                  </p>
+                  <p className="mt-1 text-xl font-extrabold tabular-nums text-ink">
+                    {formatRupiah(activeBatch.price * quantity)}
+                  </p>
                 </div>
               </div>
 
-              <div className="text-left sm:text-right">
-                <p className="text-xs font-semibold text-ink-muted">
-                  Total Tebus
-                </p>
-                <p className="text-xl font-extrabold tabular-nums text-ink">
-                  {formatRupiah(activeBatch.price * quantity)}
-                </p>
-              </div>
+              {isMapEnabled ? (
+                <MapCompanionPanel
+                  beneficiary={selectedBeneficiary}
+                  key={selectedBeneficiary.id}
+                  mapConfirmed={mapConfirmed}
+                  onEditBeneficiary={
+                    onEditBeneficiary
+                      ? () => onEditBeneficiary(selectedBeneficiary)
+                      : undefined
+                  }
+                  onMapConfirmedChange={setMapConfirmed}
+                />
+              ) : null}
             </div>
 
-            {isMapEnabled ? (
-              <MapCompanionPanel
-                beneficiary={selectedBeneficiary}
-                key={selectedBeneficiary.id}
-                mapConfirmed={mapConfirmed}
-                onEditBeneficiary={
-                  onEditBeneficiary
-                    ? () => onEditBeneficiary(selectedBeneficiary)
-                    : undefined
-                }
-                onMapConfirmedChange={setMapConfirmed}
-              />
-            ) : null}
-
-            {isMode1 ? (
-              <button
-                className="inline-flex h-12 w-full items-center justify-center gap-2 rounded-full bg-brand px-6 text-sm font-bold text-white shadow-cta transition-colors hover:bg-brand-hover disabled:cursor-not-allowed disabled:opacity-50"
-                disabled={submitting || !mapConfirmed}
-                onClick={() => handleSubmitTransaction("SYNCED")}
-                type="button"
-              >
-                {submittingMode === "SYNCED" ? (
-                  <LoaderCircle
-                    aria-hidden="true"
-                    className="h-4 w-4 animate-spin"
-                  />
-                ) : (
-                  <CheckCircle2 aria-hidden="true" className="h-4 w-4" />
-                )}
-                <span>Serahkan Subsidi &amp; Tandai Terdaftar MAP</span>
-              </button>
-            ) : isMode2 ? (
-              <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
+            <div className="shrink-0 border-t border-line bg-surface px-5 py-3.5">
+              {isMode1 ? (
                 <button
-                  className="inline-flex h-12 w-full items-center justify-center gap-2 rounded-full bg-brand px-5 text-sm font-bold text-white shadow-cta transition-colors hover:bg-brand-hover disabled:opacity-60"
-                  disabled={submitting}
+                  className="inline-flex h-12 w-full items-center justify-center gap-2 rounded-full bg-brand px-6 text-sm font-bold text-white shadow-cta transition-colors hover:bg-brand-hover disabled:cursor-not-allowed disabled:opacity-50"
+                  disabled={submitting || !mapConfirmed}
                   onClick={() => handleSubmitTransaction("SYNCED")}
                   type="button"
                 >
@@ -959,29 +978,46 @@ export function PenyaluranTab({
                   ) : (
                     <CheckCircle2 aria-hidden="true" className="h-4 w-4" />
                   )}
-                  <span>Simpan &amp; Sudah Input MAP</span>
+                  <span>Serahkan Subsidi &amp; Tandai Terdaftar MAP</span>
                 </button>
+              ) : isMode2 ? (
+                <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+                  <button
+                    className="inline-flex h-12 w-full items-center justify-center gap-2 rounded-full bg-brand px-5 text-sm font-bold text-white shadow-cta transition-colors hover:bg-brand-hover disabled:opacity-60"
+                    disabled={submitting}
+                    onClick={() => handleSubmitTransaction("SYNCED")}
+                    type="button"
+                  >
+                    {submittingMode === "SYNCED" ? (
+                      <LoaderCircle
+                        aria-hidden="true"
+                        className="h-4 w-4 animate-spin"
+                      />
+                    ) : (
+                      <CheckCircle2 aria-hidden="true" className="h-4 w-4" />
+                    )}
+                    <span>Simpan &amp; Sudah MAP</span>
+                  </button>
+                  <button
+                    className="inline-flex h-12 w-full items-center justify-center gap-2 rounded-full border border-brand bg-surface px-5 text-sm font-bold text-brand transition-colors hover:bg-brand-soft disabled:opacity-60"
+                    disabled={submitting}
+                    onClick={() => handleSubmitTransaction("PENDING")}
+                    type="button"
+                  >
+                    {submittingMode === "PENDING" ? (
+                      <LoaderCircle
+                        aria-hidden="true"
+                        className="h-4 w-4 animate-spin"
+                      />
+                    ) : (
+                      <Clock aria-hidden="true" className="h-4 w-4" />
+                    )}
+                    <span>Simpan — Rekap Nanti</span>
+                  </button>
+                </div>
+              ) : (
                 <button
-                  className="inline-flex h-12 w-full items-center justify-center gap-2 rounded-full border border-brand bg-surface px-5 text-sm font-bold text-brand transition-colors hover:bg-brand-soft disabled:opacity-60"
-                  disabled={submitting}
-                  onClick={() => handleSubmitTransaction("PENDING")}
-                  type="button"
-                >
-                  {submittingMode === "PENDING" ? (
-                    <LoaderCircle
-                      aria-hidden="true"
-                      className="h-4 w-4 animate-spin"
-                    />
-                  ) : (
-                    <Clock aria-hidden="true" className="h-4 w-4" />
-                  )}
-                  <span>Simpan Dulu — Rekap Nanti</span>
-                </button>
-              </div>
-            ) : (
-              <div className="flex justify-end">
-                <button
-                  className="inline-flex h-12 w-full items-center justify-center gap-2 rounded-full bg-brand px-6 text-sm font-bold text-white shadow-cta transition-colors hover:bg-brand-hover disabled:opacity-60 sm:w-auto"
+                  className="inline-flex h-12 w-full items-center justify-center gap-2 rounded-full bg-brand px-6 text-sm font-bold text-white shadow-cta transition-colors hover:bg-brand-hover disabled:opacity-60"
                   disabled={submitting}
                   onClick={() => handleSubmitTransaction()}
                   type="button"
@@ -996,11 +1032,11 @@ export function PenyaluranTab({
                   )}
                   <span>Serahkan Subsidi</span>
                 </button>
-              </div>
-            )}
+              )}
+            </div>
           </div>
-        ) : null}
-      </section>
+        </div>
+      ) : null}
     </div>
   );
 }
