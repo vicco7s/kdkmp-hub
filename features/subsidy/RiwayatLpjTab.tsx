@@ -3,6 +3,7 @@
 import { useState } from "react";
 import {
   Ban,
+  Calendar,
   Download,
   FileSpreadsheet,
   Home,
@@ -62,6 +63,28 @@ function computePresetRange(
     return { startDate: toTimezoneDateKey(start, tz), endDate: todayKey };
   }
   return { startDate: `${todayKey.slice(0, 7)}-01`, endDate: todayKey };
+}
+
+function formatShortIndoDate(isoDate: string): string {
+  const parts = isoDate.split("-");
+  if (parts.length !== 3) return isoDate;
+  const months = [
+    "Jan",
+    "Feb",
+    "Mar",
+    "Apr",
+    "Mei",
+    "Jun",
+    "Jul",
+    "Agu",
+    "Sep",
+    "Okt",
+    "Nov",
+    "Des",
+  ];
+  const m = months[Number(parts[1]) - 1];
+  if (!m) return isoDate;
+  return `${Number(parts[2])} ${m} ${parts[0]}`;
 }
 
 export function RiwayatLpjTab({
@@ -364,7 +387,7 @@ export function RiwayatLpjTab({
           })}
         </div>
 
-        {/* Side-by-side calendar pickers + batch filter */}
+        {/* Side-by-side 1-tap calendar pickers + batch filter */}
         <div className="space-y-2.5">
           <div className="grid grid-cols-2 gap-2.5">
             <div>
@@ -374,16 +397,32 @@ export function RiwayatLpjTab({
               >
                 Dari Tanggal
               </label>
-              <input
-                className="h-11 w-full rounded-2xl border border-line bg-field px-3 text-xs font-semibold text-ink outline-none transition-colors focus:border-brand focus:bg-surface focus:ring-2 focus:ring-brand/15 sm:text-sm"
-                id="lpj-start-date"
-                onChange={(e) => {
-                  setStartDate(e.target.value);
-                  setActivePreset(null);
-                }}
-                type="date"
-                value={startDate}
-              />
+              <div className="relative flex h-11 w-full items-center justify-between rounded-2xl border border-line bg-field px-3 text-xs font-semibold text-ink transition-colors hover:bg-field-hover focus-within:border-brand focus-within:bg-surface focus-within:ring-2 focus-within:ring-brand/15 sm:text-sm">
+                <span className={startDate ? "text-ink" : "text-ink-subtle"}>
+                  {startDate ? formatShortIndoDate(startDate) : "Pilih tanggal"}
+                </span>
+                <Calendar
+                  aria-hidden="true"
+                  className="h-4 w-4 shrink-0 text-brand"
+                />
+                <input
+                  className="absolute inset-0 h-full w-full cursor-pointer opacity-0"
+                  id="lpj-start-date"
+                  onClick={(e) => {
+                    try {
+                      e.currentTarget.showPicker?.();
+                    } catch {
+                      // Fallback for browsers blocking programmatic showPicker
+                    }
+                  }}
+                  onChange={(e) => {
+                    setStartDate(e.target.value);
+                    setActivePreset(null);
+                  }}
+                  type="date"
+                  value={startDate}
+                />
+              </div>
             </div>
             <div>
               <label
@@ -392,16 +431,32 @@ export function RiwayatLpjTab({
               >
                 Sampai Tanggal
               </label>
-              <input
-                className="h-11 w-full rounded-2xl border border-line bg-field px-3 text-xs font-semibold text-ink outline-none transition-colors focus:border-brand focus:bg-surface focus:ring-2 focus:ring-brand/15 sm:text-sm"
-                id="lpj-end-date"
-                onChange={(e) => {
-                  setEndDate(e.target.value);
-                  setActivePreset(null);
-                }}
-                type="date"
-                value={endDate}
-              />
+              <div className="relative flex h-11 w-full items-center justify-between rounded-2xl border border-line bg-field px-3 text-xs font-semibold text-ink transition-colors hover:bg-field-hover focus-within:border-brand focus-within:bg-surface focus-within:ring-2 focus-within:ring-brand/15 sm:text-sm">
+                <span className={endDate ? "text-ink" : "text-ink-subtle"}>
+                  {endDate ? formatShortIndoDate(endDate) : "Pilih tanggal"}
+                </span>
+                <Calendar
+                  aria-hidden="true"
+                  className="h-4 w-4 shrink-0 text-brand"
+                />
+                <input
+                  className="absolute inset-0 h-full w-full cursor-pointer opacity-0"
+                  id="lpj-end-date"
+                  onClick={(e) => {
+                    try {
+                      e.currentTarget.showPicker?.();
+                    } catch {
+                      // Fallback for browsers blocking programmatic showPicker
+                    }
+                  }}
+                  onChange={(e) => {
+                    setEndDate(e.target.value);
+                    setActivePreset(null);
+                  }}
+                  type="date"
+                  value={endDate}
+                />
+              </div>
             </div>
           </div>
 

@@ -4,6 +4,13 @@ import Link from "next/link";
 import { connection } from "next/server";
 import { ArrowLeft, Lock, ShieldAlert } from "lucide-react";
 import StbPanel from "@/features/documents/stb/StbPanel";
+import { DokumenTabsClient } from "@/features/documents/sales/DokumenTabsClient";
+import { SalesReportPanel } from "@/features/documents/sales/SalesReportPanel";
+import { getTodayDateForTimezone } from "@/features/documents/sales/helpers";
+import {
+  getSalesDriveConfigSummary,
+  listSalesReportsForKoperasi,
+} from "@/features/documents/sales/queries";
 import { requireKoperasiPageAccess } from "@/lib/auth/guards";
 import { MODULE_META, TIMEZONE_LABELS, isModuleEnabled } from "@/lib/auth/modules";
 
@@ -77,6 +84,50 @@ async function DokumenContent({
   const canEditOrVoid =
     ctx.effectiveRole === "ADMIN" || ctx.effectiveRole === "SUPERADMIN";
   const timezoneLabel = TIMEZONE_LABELS[ctx.koperasi.timezone];
+  const salesReportEnabled = isModuleEnabled(
+    ctx.koperasi.enabledModules,
+    "sales_report",
+  );
+
+  const stbPanel = (
+    <StbPanel
+      koperasiSlug={ctx.koperasi.slug}
+      koperasiName={ctx.koperasi.name}
+      timezone={ctx.koperasi.timezone}
+      canEditOrVoid={canEditOrVoid}
+      aiScanEnabled={isModuleEnabled(ctx.koperasi.enabledModules, "ai_scan")}
+      aiScanCredits={ctx.koperasi.aiScanCredits}
+    />
+  );
+
+  if (!salesReportEnabled) {
+    return (
+      <div className="space-y-6">
+        <div className="flex flex-wrap items-start justify-between gap-3">
+          <div>
+            <h1 className="text-2xl font-bold tracking-tight text-ink sm:text-3xl">
+              {MODULE_META.dokumen.label}
+            </h1>
+            <p className="mt-1 text-sm text-ink-muted">
+              Arsip &amp; cetak Surat Terima Barang (STB) Agrinas untuk{" "}
+              <span className="font-semibold text-ink">
+                {ctx.koperasi.name}
+              </span>{" "}
+              ({timezoneLabel}).
+            </p>
+          </div>
+        </div>
+
+        {stbPanel}
+      </div>
+    );
+  }
+
+  const [driveConfig, salesList] = await Promise.all([
+    getSalesDriveConfigSummary(ctx.koperasi.id),
+    listSalesReportsForKoperasi(ctx.koperasi.id),
+  ]);
+  const initialTodayDate = getTodayDateForTimezone(ctx.koperasi.timezone);
 
   return (
     <div className="space-y-6">
@@ -86,7 +137,7 @@ async function DokumenContent({
             {MODULE_META.dokumen.label}
           </h1>
           <p className="mt-1 text-sm text-ink-muted">
-            Arsip &amp; cetak Surat Terima Barang (STB) Agrinas untuk{" "}
+            Arsip Surat Terima Barang (STB) &amp; Backup Laporan Sales untuk{" "}
             <span className="font-semibold text-ink">
               {ctx.koperasi.name}
             </span>{" "}
@@ -95,13 +146,19 @@ async function DokumenContent({
         </div>
       </div>
 
-      <StbPanel
-        koperasiSlug={ctx.koperasi.slug}
-        koperasiName={ctx.koperasi.name}
-        timezone={ctx.koperasi.timezone}
-        canEditOrVoid={canEditOrVoid}
-        aiScanEnabled={isModuleEnabled(ctx.koperasi.enabledModules, "ai_scan")}
-        aiScanCredits={ctx.koperasi.aiScanCredits}
+      <DokumenTabsClient
+        stbSlot={stbPanel}
+        salesSlot={
+          <SalesReportPanel
+            koperasiSlug={ctx.koperasi.slug}
+            koperasiName={ctx.koperasi.name}
+            initialTodayDate={initialTodayDate}
+            initialReports={salesList.items}
+            initialAvailableMonths={salesList.availableMonths}
+            isDriveConfigured={driveConfig.isConfigured}
+            canConfigureDrive={canEditOrVoid}
+          />
+        }
       />
     </div>
   );

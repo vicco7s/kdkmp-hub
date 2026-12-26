@@ -3,12 +3,14 @@ import type { Metadata } from "next";
 import { connection } from "next/server";
 import {
   Building2,
+  ChevronDown,
   Clock,
   Info,
   MapPin,
   Sparkles,
 } from "lucide-react";
-import { ChangePasswordCard } from "@/features/auth/ChangePasswordCard";
+import { PengaturanActionsClient } from "@/features/documents/sales/PengaturanActionsClient";
+import { getSalesDriveConfigSummary } from "@/features/documents/sales/queries";
 import { requireKoperasiPageAccess } from "@/lib/auth/guards";
 import {
   MODULE_KEYS,
@@ -51,7 +53,20 @@ async function PengaturanContent({
       : DEFAULT_KOPERASI_LOGO;
 
   const showAiCredits = isModuleEnabled(koperasi.enabledModules, "ai_scan");
+  const salesReportEnabled = isModuleEnabled(
+    koperasi.enabledModules,
+    "sales_report",
+  );
+  const canManageSalesDrive =
+    salesReportEnabled &&
+    (ctx.effectiveRole === "ADMIN" || ctx.effectiveRole === "SUPERADMIN");
+  const salesDriveConfig = canManageSalesDrive
+    ? await getSalesDriveConfigSummary(koperasi.id)
+    : null;
   const timezoneLabel = `${TIMEZONE_LABELS[koperasi.timezone]} (${koperasi.timezone})`;
+  const activeModulesCount = MODULE_KEYS.filter((key) =>
+    isModuleEnabled(koperasi.enabledModules, key),
+  ).length;
 
   return (
     <div className="space-y-6">
@@ -113,8 +128,8 @@ async function PengaturanContent({
           ) : null}
         </div>
 
-        <dl className="mt-5 grid grid-cols-1 gap-4 sm:grid-cols-2">
-          <div className="rounded-2xl bg-canvas p-4">
+        <dl className="mt-4 grid grid-cols-1 gap-3 sm:grid-cols-2">
+          <div className="rounded-2xl bg-canvas p-3.5">
             <dt className="flex items-center gap-1.5 text-xs font-semibold text-ink-muted">
               <MapPin aria-hidden="true" className="h-3.5 w-3.5 text-ink-subtle" />
               <span>Alamat</span>
@@ -124,69 +139,87 @@ async function PengaturanContent({
             </dd>
           </div>
 
-          <div className="rounded-xl border border-slate-100 bg-slate-50/70 p-4">
-            <dt className="flex items-center gap-1.5 text-xs font-semibold text-slate-500">
-              <Clock aria-hidden="true" className="h-3.5 w-3.5 text-slate-400" />
+          <div className="rounded-2xl bg-canvas p-3.5">
+            <dt className="flex items-center gap-1.5 text-xs font-semibold text-ink-muted">
+              <Clock aria-hidden="true" className="h-3.5 w-3.5 text-ink-subtle" />
               <span>Zona Waktu</span>
             </dt>
-            <dd className="mt-1 text-sm font-medium text-slate-900">
+            <dd className="mt-1 text-sm font-medium text-ink">
               {timezoneLabel}
             </dd>
           </div>
         </dl>
 
-        {/* Active Module Badges */}
-        <div className="mt-5">
-          <p className="flex items-center gap-1.5 text-xs font-bold uppercase tracking-wider text-slate-500">
-            <Building2 aria-hidden="true" className="h-3.5 w-3.5" />
-            <span>Status Modul</span>
-          </p>
-          <div className="mt-2.5 flex flex-wrap gap-2">
-            {MODULE_KEYS.map((key) => {
-              const enabled = isModuleEnabled(koperasi.enabledModules, key);
-              const meta = MODULE_META[key];
+        {/* Collapsible Active Module Badges */}
+        <details className="group mt-4 rounded-2xl border border-line bg-canvas">
+          <summary className="flex cursor-pointer list-none items-center justify-between gap-2 px-4 py-3 text-sm font-semibold text-ink">
+            <span className="flex items-center gap-2">
+              <Building2
+                aria-hidden="true"
+                className="h-4 w-4 text-ink-muted"
+              />
+              <span>Status Modul</span>
+              <span className="rounded-full bg-brand-soft px-2 py-0.5 text-[11px] font-bold text-brand">
+                {activeModulesCount}/{MODULE_KEYS.length} Aktif
+              </span>
+            </span>
+            <ChevronDown
+              aria-hidden="true"
+              className="h-4 w-4 shrink-0 text-ink-muted transition-transform group-open:rotate-180"
+            />
+          </summary>
 
-              return (
-                <span
-                  key={key}
-                  className={`inline-flex items-center gap-1.5 rounded-full border px-3 py-1 text-xs font-semibold ${
-                    enabled
-                      ? "border-emerald-200 bg-emerald-50 text-emerald-800"
-                      : "border-slate-200 bg-slate-100 text-slate-500"
-                  }`}
-                >
+          <div className="space-y-3 border-t border-line px-4 py-3.5">
+            <div className="flex flex-wrap gap-2">
+              {MODULE_KEYS.map((key) => {
+                const enabled = isModuleEnabled(koperasi.enabledModules, key);
+                const meta = MODULE_META[key];
+
+                return (
                   <span
-                    aria-hidden="true"
-                    className={`size-1.5 rounded-full ${
-                      enabled ? "bg-emerald-500" : "bg-slate-400"
+                    key={key}
+                    className={`inline-flex items-center gap-1.5 rounded-full border px-3 py-1 text-xs font-semibold ${
+                      enabled
+                        ? "border-emerald-200 bg-emerald-50 text-emerald-800"
+                        : "border-slate-200 bg-white text-slate-500"
                     }`}
-                  />
-                  <span>{meta.label}</span>
-                  <span className="text-[10px] font-bold uppercase opacity-75">
-                    {enabled ? "Aktif" : "Nonaktif"}
+                  >
+                    <span
+                      aria-hidden="true"
+                      className={`size-1.5 rounded-full ${
+                        enabled ? "bg-emerald-500" : "bg-slate-400"
+                      }`}
+                    />
+                    <span>{meta.label}</span>
+                    <span className="text-[10px] font-bold uppercase opacity-75">
+                      {enabled ? "Aktif" : "Nonaktif"}
+                    </span>
                   </span>
-                </span>
-              );
-            })}
-          </div>
-        </div>
+                );
+              })}
+            </div>
 
-        {/* Superadmin Notice */}
-        <div className="mt-5 flex items-start gap-2.5 rounded-xl border border-slate-200 bg-slate-50 px-4 py-3 text-xs leading-relaxed text-slate-600 sm:text-sm">
-          <Info
-            aria-hidden="true"
-            className="mt-0.5 h-4 w-4 shrink-0 text-slate-500"
-          />
-          <p>
-            Perubahan profil KDKMP (nama, slug, alamat, logo, zona waktu),
-            pengaturan modul aktif, dan pengisian kredit AI Scan dikelola oleh{" "}
-            <span className="font-semibold text-slate-800">Superadmin</span>.
-          </p>
-        </div>
+            <div className="flex items-start gap-2 rounded-xl border border-line bg-white px-3 py-2.5 text-xs leading-relaxed text-ink-muted">
+              <Info
+                aria-hidden="true"
+                className="mt-0.5 h-3.5 w-3.5 shrink-0 text-ink-subtle"
+              />
+              <p>
+                Perubahan profil KDKMP, saklar modul aktif, dan pengisian kredit
+                AI Scan dikelola oleh{" "}
+                <span className="font-semibold text-ink">Superadmin</span>.
+              </p>
+            </div>
+          </div>
+        </details>
       </section>
 
-      {/* Optional Change Password */}
-      <ChangePasswordCard />
+      {/* Compact Actions launching GAS Settings & Change Password Modals */}
+      <PengaturanActionsClient
+        koperasiSlug={koperasi.slug}
+        canManageSalesDrive={canManageSalesDrive}
+        initialSalesDriveConfig={salesDriveConfig}
+      />
     </div>
   );
 }

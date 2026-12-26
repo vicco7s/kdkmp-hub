@@ -92,7 +92,7 @@ export function JelantahWorkspaceClient({
 
       <nav
         aria-label="Navigasi sub-tab Bank Jelantah"
-        className="grid grid-cols-2 gap-1.5 rounded-3xl border border-line bg-white p-1.5 shadow-card-sm sm:grid-cols-4"
+        className="flex items-center gap-1.5 overflow-x-auto rounded-full border border-line bg-white p-1.5 shadow-card-sm [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
       >
         {SUB_TABS.map((tab) => {
           const Icon = tab.icon;
@@ -100,7 +100,7 @@ export function JelantahWorkspaceClient({
           return (
             <button
               aria-current={active ? "page" : undefined}
-              className={`inline-flex items-center justify-center gap-1.5 rounded-2xl px-3 py-2.5 text-xs font-semibold transition-colors sm:gap-2 sm:rounded-full sm:px-4 sm:text-sm ${
+              className={`inline-flex h-10 shrink-0 items-center justify-center gap-1.5 whitespace-nowrap rounded-full px-4 text-xs font-semibold transition-colors sm:h-11 sm:flex-1 sm:gap-2 sm:text-sm ${
                 active
                   ? "bg-brand text-white shadow-sm"
                   : "text-ink-muted hover:bg-field hover:text-ink"
@@ -110,7 +110,7 @@ export function JelantahWorkspaceClient({
               type="button"
             >
               <Icon aria-hidden="true" className="h-4 w-4 shrink-0" />
-              <span className="truncate">{tab.label}</span>
+              <span>{tab.label}</span>
             </button>
           );
         })}

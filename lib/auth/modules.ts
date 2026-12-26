@@ -3,7 +3,8 @@ export type ModuleKey =
   | "subsidi_warga"
   | "bank_jelantah"
   | "ai_scan"
-  | "ai_assistant";
+  | "ai_assistant"
+  | "sales_report";
 
 export type EnabledModules = Record<ModuleKey, boolean>;
 
@@ -13,6 +14,7 @@ export const MODULE_KEYS: readonly ModuleKey[] = [
   "bank_jelantah",
   "ai_scan",
   "ai_assistant",
+  "sales_report",
 ] as const;
 
 export const DEFAULT_ENABLED_MODULES: EnabledModules = {
@@ -21,6 +23,7 @@ export const DEFAULT_ENABLED_MODULES: EnabledModules = {
   bank_jelantah: false,
   ai_scan: false,
   ai_assistant: false,
+  sales_report: false,
 };
 
 export const MODULE_META: Record<
@@ -64,6 +67,12 @@ export const MODULE_META: Record<
     label: "AI Asisten",
     shortLabel: "AI Asisten",
     subtitle: "Draft pengumuman WA & rekap operasional",
+    phase: 2,
+  },
+  sales_report: {
+    label: "Laporan Sales",
+    shortLabel: "Sales",
+    subtitle: "Backup laporan harian & bukti Google Drive",
     phase: 2,
   },
 };

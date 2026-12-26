@@ -17,6 +17,7 @@ describe("modules domain config", () => {
       "bank_jelantah",
       "ai_scan",
       "ai_assistant",
+      "sales_report",
     ]);
     assert.deepEqual(DEFAULT_ENABLED_MODULES, {
       dokumen: true,
@@ -24,6 +25,7 @@ describe("modules domain config", () => {
       bank_jelantah: false,
       ai_scan: false,
       ai_assistant: false,
+      sales_report: false,
     });
   });
 
@@ -46,6 +48,8 @@ describe("modules domain config", () => {
     assert.equal(MODULE_META.ai_scan.pathSegment, undefined);
     assert.equal(MODULE_META.ai_assistant.phase, 2);
     assert.equal(MODULE_META.ai_assistant.pathSegment, undefined);
+    assert.equal(MODULE_META.sales_report.phase, 2);
+    assert.equal(MODULE_META.sales_report.pathSegment, undefined);
 
     assert.deepEqual(TIMEZONE_LABELS, {
       "Asia/Jakarta": "WIB",
@@ -83,6 +87,7 @@ describe("modules domain config", () => {
       bank_jelantah: false,
       ai_scan: false,
       ai_assistant: false,
+      sales_report: false,
     });
     assert.equal("extra_key" in parsed, false);
 
@@ -92,6 +97,7 @@ describe("modules domain config", () => {
       bank_jelantah: true,
       ai_scan: true,
       ai_assistant: true,
+      sales_report: true,
     });
     assert.deepEqual(allOn, {
       dokumen: true,
@@ -99,6 +105,7 @@ describe("modules domain config", () => {
       bank_jelantah: true,
       ai_scan: true,
       ai_assistant: true,
+      sales_report: true,
     });
   });
 
@@ -111,6 +118,10 @@ describe("modules domain config", () => {
     assert.equal(isModuleEnabled(DEFAULT_ENABLED_MODULES, "ai_scan"), false);
     assert.equal(
       isModuleEnabled(DEFAULT_ENABLED_MODULES, "ai_assistant"),
+      false,
+    );
+    assert.equal(
+      isModuleEnabled(DEFAULT_ENABLED_MODULES, "sales_report"),
       false,
     );
   });

@@ -15,6 +15,7 @@ describe("navigation helpers", () => {
         bank_jelantah: false,
         ai_scan: false,
         ai_assistant: false,
+        sales_report: false,
       }),
       "/k/suato-baru/dokumen",
     );
@@ -25,6 +26,7 @@ describe("navigation helpers", () => {
         bank_jelantah: false,
         ai_scan: false,
         ai_assistant: false,
+        sales_report: false,
       }),
       "/k/suato-baru/subsidi",
     );
@@ -35,6 +37,7 @@ describe("navigation helpers", () => {
         bank_jelantah: true,
         ai_scan: false,
         ai_assistant: false,
+        sales_report: false,
       }),
       "/k/suato-baru/jelantah",
     );
@@ -45,6 +48,7 @@ describe("navigation helpers", () => {
         bank_jelantah: false,
         ai_scan: false,
         ai_assistant: false,
+        sales_report: false,
       }),
       "/k/suato-baru/pengaturan",
     );
@@ -55,6 +59,7 @@ describe("navigation helpers", () => {
         bank_jelantah: false,
         ai_scan: true,
         ai_assistant: false,
+        sales_report: false,
       }),
       "/k/suato-baru/pengaturan",
     );
@@ -65,6 +70,7 @@ describe("navigation helpers", () => {
         bank_jelantah: true,
         ai_scan: true,
         ai_assistant: false,
+        sales_report: false,
       }),
       "/k/suato-baru/dokumen",
     );

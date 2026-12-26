@@ -78,6 +78,7 @@ export function PenyaluranTab({
   const [errorMessage, setErrorMessage] = useState("");
 
   const [queueOpen, setQueueOpen] = useState(pendingMapTransactions.length > 0);
+  const [batchDropdownOpen, setBatchDropdownOpen] = useState(false);
   const [focusRecapMode, setFocusRecapMode] = useState(false);
   const [focusIndex, setFocusIndex] = useState(0);
   const [focusCopiedTxId, setFocusCopiedTxId] = useState<string | null>(null);
@@ -569,79 +570,134 @@ export function PenyaluranTab({
         </section>
       ) : null}
 
-      <section className="rounded-3xl border border-line bg-surface p-4 shadow-card sm:p-6">
-        <p className="mb-3 text-sm font-bold text-ink">Pilih Batch Aktif</p>
-        <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2 lg:grid-cols-3">
-          {activeBatches.map((batch) => {
-            const isSelected = batch.id === effectiveBatchId;
-            return (
-              <button
-                className={`flex flex-col items-start rounded-2xl p-4 text-left transition-colors ${
-                  isSelected
-                    ? "bg-brand text-white shadow-hero"
-                    : "bg-canvas text-ink hover:bg-field-hover"
-                }`}
-                key={batch.id}
-                onClick={() => {
-                  setSelectedBatchId(batch.id);
-                  setSelectedBenId("");
-                  setQuantity(1);
-                  setMapConfirmed(false);
-                }}
-                type="button"
-              >
-                <div className="flex w-full items-center justify-between gap-2">
-                  <span className="truncate text-sm font-bold">
-                    {batch.commodityName}
-                  </span>
-                  <div className="flex shrink-0 items-center gap-1">
-                    {batch.enableMapCompanion ? (
-                      <span
-                        className={`rounded-full px-2 py-0.5 text-[10px] font-bold ${
-                          isSelected
-                            ? "bg-white/20 text-white"
-                            : "bg-brand-soft text-brand"
-                        }`}
-                      >
-                        MAP
-                      </span>
-                    ) : null}
-                    <span
-                      className={`rounded-full px-2.5 py-0.5 text-[11px] font-bold ${
-                        isSelected
-                          ? "bg-brand-accent text-brand"
-                          : batch.quotaMode === "per_kk"
-                            ? "bg-amber-100 text-amber-900"
-                            : "bg-sky-100 text-sky-900"
-                      }`}
-                    >
-                      {batch.quotaMode === "per_kk" ? "1 KK" : "Per KTP"}
-                    </span>
-                  </div>
-                </div>
-                <p
-                  className={`mt-0.5 truncate text-xs font-medium ${
-                    isSelected ? "text-white/75" : "text-ink-muted"
-                  }`}
-                >
-                  {batch.batchName}
-                </p>
-                <div className="mt-3 flex w-full items-baseline justify-between text-xs">
-                  <span className="font-bold">
-                    Sisa {batch.remainingStock}/{batch.initialStock} {batch.unit}
-                  </span>
-                  <span
-                    className={`font-semibold ${
-                      isSelected ? "text-brand-accent" : "text-brand"
-                    }`}
-                  >
-                    {formatRupiah(batch.price)}
-                  </span>
-                </div>
-              </button>
-            );
-          })}
+      <section className="rounded-3xl border border-line bg-surface p-4 shadow-card sm:p-5">
+        <div className="mb-2.5 flex items-center justify-between gap-2">
+          <p className="text-sm font-bold text-ink">Pilih Batch Aktif</p>
+          {activeBatches.length > 1 ? (
+            <span className="rounded-full bg-field px-2.5 py-0.5 text-[11px] font-semibold text-ink-muted">
+              {activeBatches.length} batch aktif
+            </span>
+          ) : null}
         </div>
+
+        {activeBatch ? (
+          <div className="space-y-2">
+            <button
+              aria-expanded={
+                activeBatches.length > 1 ? batchDropdownOpen : undefined
+              }
+              className="flex w-full items-center justify-between gap-3 rounded-2xl bg-brand px-4 py-3 text-left text-white shadow-hero transition-colors hover:bg-brand-hover"
+              disabled={activeBatches.length <= 1}
+              onClick={() => {
+                if (activeBatches.length > 1) {
+                  setBatchDropdownOpen((prev) => !prev);
+                }
+              }}
+              type="button"
+            >
+              <div className="min-w-0 flex-1">
+                <div className="flex flex-wrap items-center gap-1.5">
+                  <span className="truncate text-sm font-bold">
+                    {activeBatch.commodityName}
+                  </span>
+                  {activeBatch.enableMapCompanion ? (
+                    <span className="rounded-full bg-white/20 px-2 py-0.5 text-[10px] font-bold text-white">
+                      MAP
+                    </span>
+                  ) : null}
+                  <span className="rounded-full bg-brand-accent px-2 py-0.5 text-[10px] font-bold text-brand">
+                    {activeBatch.quotaMode === "per_kk" ? "1 KK" : "Per KTP"}
+                  </span>
+                </div>
+                <div className="mt-1 flex flex-wrap items-baseline justify-between gap-x-3 gap-y-0.5 text-xs">
+                  <span className="truncate text-white/80">
+                    {activeBatch.batchName} •{" "}
+                    <strong className="font-bold text-white">
+                      Sisa {activeBatch.remainingStock}/
+                      {activeBatch.initialStock} {activeBatch.unit}
+                    </strong>
+                  </span>
+                  <span className="shrink-0 font-bold text-brand-accent">
+                    {formatRupiah(activeBatch.price)}
+                  </span>
+                </div>
+              </div>
+
+              {activeBatches.length > 1 ? (
+                <ChevronDown
+                  aria-hidden="true"
+                  className={`h-5 w-5 shrink-0 text-white/85 transition-transform ${
+                    batchDropdownOpen ? "rotate-180" : ""
+                  }`}
+                />
+              ) : null}
+            </button>
+
+            {batchDropdownOpen && activeBatches.length > 1 ? (
+              <div className="space-y-1.5 rounded-2xl border border-line bg-canvas p-2">
+                {activeBatches.map((batch) => {
+                  const isSelected = batch.id === effectiveBatchId;
+                  return (
+                    <button
+                      className={`flex w-full items-center justify-between gap-3 rounded-xl px-3.5 py-2.5 text-left transition-colors ${
+                        isSelected
+                          ? "border border-brand-border bg-brand-soft text-brand"
+                          : "border border-transparent bg-white text-ink hover:bg-field-hover"
+                      }`}
+                      key={batch.id}
+                      onClick={() => {
+                        setSelectedBatchId(batch.id);
+                        setSelectedBenId("");
+                        setQuantity(1);
+                        setMapConfirmed(false);
+                        setBatchDropdownOpen(false);
+                      }}
+                      type="button"
+                    >
+                      <div className="min-w-0 flex-1">
+                        <div className="flex flex-wrap items-center gap-1.5">
+                          <span className="truncate text-sm font-bold">
+                            {batch.commodityName}
+                          </span>
+                          {batch.enableMapCompanion ? (
+                            <span className="rounded-full bg-brand/10 px-2 py-0.5 text-[10px] font-bold text-brand">
+                              MAP
+                            </span>
+                          ) : null}
+                          <span
+                            className={`rounded-full px-2 py-0.5 text-[10px] font-bold ${
+                              batch.quotaMode === "per_kk"
+                                ? "bg-amber-100 text-amber-900"
+                                : "bg-sky-100 text-sky-900"
+                            }`}
+                          >
+                            {batch.quotaMode === "per_kk" ? "1 KK" : "Per KTP"}
+                          </span>
+                        </div>
+                        <p className="mt-0.5 truncate text-xs text-ink-muted">
+                          {batch.batchName} • Sisa {batch.remainingStock}/
+                          {batch.initialStock} {batch.unit}
+                        </p>
+                      </div>
+
+                      <div className="flex shrink-0 items-center gap-2">
+                        <span className="text-xs font-bold tabular-nums text-brand">
+                          {formatRupiah(batch.price)}
+                        </span>
+                        {isSelected ? (
+                          <Check
+                            aria-hidden="true"
+                            className="h-4 w-4 text-brand"
+                          />
+                        ) : null}
+                      </div>
+                    </button>
+                  );
+                })}
+              </div>
+            ) : null}
+          </div>
+        ) : null}
       </section>
 
       <section className="rounded-3xl border border-line bg-surface p-4 shadow-card sm:p-6">

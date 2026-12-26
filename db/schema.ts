@@ -54,6 +54,8 @@ export const koperasis = pgTable(
       .notNull()
       .default(DEFAULT_ENABLED_MODULES),
     aiScanCredits: integer("ai_scan_credits").notNull().default(0),
+    salesDriveWebhookUrl: text("sales_drive_webhook_url"),
+    salesDriveWebhookSecret: text("sales_drive_webhook_secret"),
     createdAt: timestamp("created_at", { withTimezone: true })
       .notNull()
       .defaultNow(),
@@ -757,3 +759,61 @@ export const appSettings = pgTable("app_settings", {
 });
 
 export type AppSettingRow = typeof appSettings.$inferSelect;
+
+export type SalesKeterangan = "Belum Di TF" | "Transfer" | "EDC/Qris";
+
+export const salesReports = pgTable(
+  "sales_reports",
+  {
+    id: uuid("id")
+      .default(sql`uuidv7()`)
+      .primaryKey(),
+    koperasiId: uuid("koperasi_id")
+      .notNull()
+      .references(() => koperasis.id, { onDelete: "restrict" }),
+    reportDate: date("report_date", { mode: "string" }).notNull(),
+    tunai: integer("tunai").notNull().default(0),
+    nonTunai: integer("non_tunai").notNull().default(0),
+    transfer: integer("transfer").notNull().default(0),
+    totalOmzet: integer("total_omzet").notNull().default(0),
+    selisih: integer("selisih").notNull().default(0),
+    keterangan: text("keterangan")
+      .$type<SalesKeterangan>()
+      .notNull()
+      .default("Belum Di TF"),
+    buktiSetoranUrl: text("bukti_setoran_url"),
+    buktiStrukUrl: text("bukti_struk_url"),
+    buktiEdcUrl: text("bukti_edc_url"),
+    catatan: text("catatan"),
+    createdBy: uuid("created_by").references(() => userProfiles.userId, {
+      onDelete: "set null",
+    }),
+    createdAt: timestamp("created_at", { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+    updatedAt: timestamp("updated_at", { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+  },
+  (table) => [
+    uniqueIndex("sales_reports_koperasi_date_uidx").on(
+      table.koperasiId,
+      table.reportDate,
+    ),
+    index("sales_reports_koperasi_date_desc_idx").on(
+      table.koperasiId,
+      table.reportDate.desc(),
+      table.updatedAt.desc(),
+    ),
+    check("sales_reports_tunai_check", sql`${table.tunai} >= 0`),
+    check("sales_reports_non_tunai_check", sql`${table.nonTunai} >= 0`),
+    check("sales_reports_transfer_check", sql`${table.transfer} >= 0`),
+    check("sales_reports_total_omzet_check", sql`${table.totalOmzet} >= 0`),
+    check(
+      "sales_reports_keterangan_check",
+      sql`${table.keterangan} IN ('Belum Di TF', 'Transfer', 'EDC/Qris')`,
+    ),
+  ],
+);
+
+export type SalesReportRow = typeof salesReports.$inferSelect;

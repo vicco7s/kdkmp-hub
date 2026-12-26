@@ -8,6 +8,7 @@ import {
   ArrowUpRight,
   Building2,
   CheckCircle2,
+  ChevronDown,
   FileText,
   Loader2,
   Pencil,
@@ -571,72 +572,119 @@ export function KoperasiManagerPanel({
                   </span>
                 </div>
 
-                {/* 4 Live Module Toggles */}
-                <div className="mt-4 rounded-xl border border-slate-200/80 bg-slate-50/70 p-3">
-                  <p className="mb-2 text-[11px] font-extrabold uppercase tracking-wider text-slate-500">
-                    Saklar Modul Langsung
-                  </p>
-                  <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
-                    {MODULE_KEYS.map((moduleKey) => {
-                      const meta = MODULE_META[moduleKey];
-                      const enabled = item.enabledModules[moduleKey];
-                      const toggleKey = `${item.id}:${moduleKey}`;
-                      const isBusy = busyModuleKey === toggleKey;
-                      const label =
-                        moduleKey === "dokumen" ? "Dokumen" : meta.label;
+                {/* Grouped Collapsible Module Toggles */}
+                <details className="group mt-4 rounded-xl border border-slate-200/80 bg-slate-50/70">
+                  <summary className="flex cursor-pointer list-none items-center justify-between gap-2 px-3.5 py-2.5 text-xs font-bold text-slate-700">
+                    <span className="flex items-center gap-2">
+                      <span className="uppercase tracking-wider text-slate-500">
+                        Saklar Modul
+                      </span>
+                      <span className="rounded-full bg-emerald-100 px-2 py-0.5 text-[10px] font-bold text-emerald-800">
+                        {
+                          MODULE_KEYS.filter((k) => item.enabledModules[k])
+                            .length
+                        }
+                        /{MODULE_KEYS.length} Aktif
+                      </span>
+                    </span>
+                    <ChevronDown
+                      aria-hidden="true"
+                      className="h-4 w-4 shrink-0 text-slate-400 transition-transform group-open:rotate-180"
+                    />
+                  </summary>
 
-                      return (
-                        <button
-                          key={moduleKey}
-                          type="button"
-                          role="switch"
-                          aria-checked={enabled}
-                          aria-label={`Modul ${label} untuk ${item.name}`}
-                          disabled={isBusy}
-                          onClick={() => handleModuleToggle(item, moduleKey)}
-                          className={`flex min-h-12 items-center justify-between gap-2 rounded-xl border px-3 py-2 text-left transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand disabled:opacity-60 ${
-                            enabled
-                              ? "border-emerald-200 bg-white text-slate-900"
-                              : "border-slate-200 bg-white/60 text-slate-500"
-                          }`}
-                        >
-                          <span className="min-w-0">
-                            <span className="flex items-center gap-1.5 text-xs font-bold">
-                              <span className="truncate">{label}</span>
-                              {meta.phase === 2 ? (
-                                <span className="shrink-0 rounded bg-slate-100 px-1 py-0.5 text-[9px] font-bold text-slate-500">
-                                  F2
-                                </span>
-                              ) : null}
-                            </span>
-                            <span className="block truncate text-[10px] font-medium text-slate-400">
-                              {enabled ? "Aktif" : "Nonaktif"}
-                            </span>
-                          </span>
+                  <div className="space-y-3 border-t border-slate-200/80 p-3">
+                    {(
+                      [
+                        {
+                          title: "Operasional & Dokumen",
+                          keys: ["dokumen", "sales_report"] as ModuleKey[],
+                        },
+                        {
+                          title: "Layanan Warga",
+                          keys: [
+                            "subsidi_warga",
+                            "bank_jelantah",
+                          ] as ModuleKey[],
+                        },
+                        {
+                          title: "Fitur AI",
+                          keys: ["ai_scan", "ai_assistant"] as ModuleKey[],
+                        },
+                      ] as const
+                    ).map((group) => (
+                      <div key={group.title} className="space-y-1.5">
+                        <p className="text-[10px] font-extrabold uppercase tracking-wider text-slate-500">
+                          {group.title}
+                        </p>
+                        <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+                          {group.keys.map((moduleKey) => {
+                            const meta = MODULE_META[moduleKey];
+                            const enabled = item.enabledModules[moduleKey];
+                            const toggleKey = `${item.id}:${moduleKey}`;
+                            const isBusy = busyModuleKey === toggleKey;
+                            const label =
+                              moduleKey === "dokumen" ? "Dokumen" : meta.label;
 
-                          <span
-                            className={`relative inline-flex h-6 w-11 shrink-0 items-center rounded-full transition-colors ${
-                              enabled ? "bg-emerald-600" : "bg-slate-300"
-                            }`}
-                          >
-                            {isBusy ? (
-                              <Loader2
-                                aria-hidden="true"
-                                className="mx-auto h-3.5 w-3.5 animate-spin text-white"
-                              />
-                            ) : (
-                              <span
-                                className={`inline-block size-4 rounded-full bg-white shadow-xs transition-transform ${
-                                  enabled ? "translate-x-6" : "translate-x-1"
+                            return (
+                              <button
+                                key={moduleKey}
+                                type="button"
+                                role="switch"
+                                aria-checked={enabled}
+                                aria-label={`Modul ${label} untuk ${item.name}`}
+                                disabled={isBusy}
+                                onClick={() =>
+                                  handleModuleToggle(item, moduleKey)
+                                }
+                                className={`flex min-h-12 items-center justify-between gap-2 rounded-xl border px-3 py-2 text-left transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand disabled:opacity-60 ${
+                                  enabled
+                                    ? "border-emerald-200 bg-white text-slate-900"
+                                    : "border-slate-200 bg-white/60 text-slate-500"
                                 }`}
-                              />
-                            )}
-                          </span>
-                        </button>
-                      );
-                    })}
+                              >
+                                <span className="min-w-0">
+                                  <span className="flex items-center gap-1.5 text-xs font-bold">
+                                    <span className="truncate">{label}</span>
+                                    {meta.phase === 2 ? (
+                                      <span className="shrink-0 rounded bg-slate-100 px-1 py-0.5 text-[9px] font-bold text-slate-500">
+                                        F2
+                                      </span>
+                                    ) : null}
+                                  </span>
+                                  <span className="block truncate text-[10px] font-medium text-slate-400">
+                                    {enabled ? "Aktif" : "Nonaktif"}
+                                  </span>
+                                </span>
+
+                                <span
+                                  className={`relative inline-flex h-6 w-11 shrink-0 items-center rounded-full transition-colors ${
+                                    enabled ? "bg-emerald-600" : "bg-slate-300"
+                                  }`}
+                                >
+                                  {isBusy ? (
+                                    <Loader2
+                                      aria-hidden="true"
+                                      className="mx-auto h-3.5 w-3.5 animate-spin text-white"
+                                    />
+                                  ) : (
+                                    <span
+                                      className={`inline-block size-4 rounded-full bg-white shadow-xs transition-transform ${
+                                        enabled
+                                          ? "translate-x-6"
+                                          : "translate-x-1"
+                                      }`}
+                                    />
+                                  )}
+                                </span>
+                              </button>
+                            );
+                          })}
+                        </div>
+                      </div>
+                    ))}
                   </div>
-                </div>
+                </details>
 
                 {/* Actions Footer */}
                 <div className="mt-4 flex flex-wrap items-center gap-2 border-t border-slate-100 pt-4">
