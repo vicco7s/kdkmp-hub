@@ -701,3 +701,42 @@ export function computeCooldownNextAvailableLabel(
   const monthName = ID_MONTH_NAMES[nextDate.getUTCMonth()] ?? "";
   return `${nextDate.getUTCDate()} ${monthName} ${nextDate.getUTCFullYear()}`;
 }
+
+/**
+ * Blocks registering or activating a citizen whose NIK or official 16-digit No. KK
+ * is already active in another KDKMP (neutral anti-enumeration message per UU PDP).
+ */
+export function evaluateCrossKoperasiActiveConflict(input: {
+  incomingNik: string;
+  incomingNoKk: string;
+  crossKoperasiActiveMatches: readonly { nik: string; noKk: string }[];
+}): { ok: true } | { ok: false; reason: "nik" | "no_kk"; message: string } {
+  const cleanNik = input.incomingNik.trim();
+  const cleanNoKk = input.incomingNoKk.trim();
+
+  if (
+    cleanNik &&
+    input.crossKoperasiActiveMatches.some((match) => match.nik === cleanNik)
+  ) {
+    return {
+      ok: false,
+      reason: "nik",
+      message:
+        "NIK ini sudah terdaftar aktif di KDKMP lain. Jika warga pindah domisili, minta KDKMP asal menonaktifkan data warga terlebih dahulu atau hubungi Superadmin.",
+    };
+  }
+
+  if (
+    isValidNoKk(cleanNoKk) &&
+    input.crossKoperasiActiveMatches.some((match) => match.noKk === cleanNoKk)
+  ) {
+    return {
+      ok: false,
+      reason: "no_kk",
+      message:
+        "Nomor KK ini sudah terdaftar aktif di KDKMP lain. Jika keluarga pindah domisili, minta KDKMP asal menonaktifkan data terlebih dahulu atau hubungi Superadmin.",
+    };
+  }
+
+  return { ok: true };
+}

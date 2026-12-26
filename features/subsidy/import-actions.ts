@@ -1,7 +1,7 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
-import { and, eq, inArray, sql } from "drizzle-orm";
+import { and, eq, inArray, ne, sql } from "drizzle-orm";
 import { db } from "@/db";
 import { beneficiaries } from "@/db/schema";
 import { requireKoperasiActionAccess } from "@/lib/auth/guards";
@@ -11,7 +11,11 @@ import {
   type ImportRowError,
 } from "@/lib/export/import-warga";
 import type { ActionResult } from "@/lib/format";
-import { isValidNoKk, resolveNoKkForSingleUpsert } from "./helpers";
+import {
+  evaluateCrossKoperasiActiveConflict,
+  isValidNoKk,
+  resolveNoKkForSingleUpsert,
+} from "./helpers";
 
 export type ImportSampleRow = {
   nik: string;
@@ -100,6 +104,13 @@ export async function importBeneficiariesExcelAction(
 
     const existingNoKkByNik = new Map<string, string | null>();
     const allNiks = parsed.validRows.map((row) => row.nik);
+    const allOfficialNoKks = [
+      ...new Set(
+        parsed.validRows
+          .map((row) => row.rawNoKk)
+          .filter((kk): kk is string => isValidNoKk(kk)),
+      ),
+    ];
     for (let i = 0; i < allNiks.length; i += CHUNK_SIZE) {
       const nikChunk = allNiks.slice(i, i + CHUNK_SIZE);
       const existingRows = await db
@@ -119,13 +130,73 @@ export async function importBeneficiariesExcelAction(
       }
     }
 
+    const crossKoperasiMatches: { nik: string; noKk: string }[] = [];
+    for (let i = 0; i < allNiks.length; i += CHUNK_SIZE) {
+      const nikChunk = allNiks.slice(i, i + CHUNK_SIZE);
+      const rows = await db
+        .select({ nik: beneficiaries.nik, noKk: beneficiaries.noKk })
+        .from(beneficiaries)
+        .where(
+          and(
+            ne(beneficiaries.koperasiId, koperasiId),
+            eq(beneficiaries.isActive, true),
+            inArray(beneficiaries.nik, nikChunk),
+          ),
+        );
+      crossKoperasiMatches.push(...rows);
+    }
+    for (let i = 0; i < allOfficialNoKks.length; i += CHUNK_SIZE) {
+      const kkChunk = allOfficialNoKks.slice(i, i + CHUNK_SIZE);
+      const rows = await db
+        .select({ nik: beneficiaries.nik, noKk: beneficiaries.noKk })
+        .from(beneficiaries)
+        .where(
+          and(
+            ne(beneficiaries.koperasiId, koperasiId),
+            eq(beneficiaries.isActive, true),
+            inArray(beneficiaries.noKk, kkChunk),
+          ),
+        );
+      crossKoperasiMatches.push(...rows);
+    }
+
+    const importErrors: ImportRowError[] = [...parsed.errors];
+    const allowedRows = parsed.validRows.filter((row) => {
+      const check = evaluateCrossKoperasiActiveConflict({
+        incomingNik: row.nik,
+        incomingNoKk: row.rawNoKk,
+        crossKoperasiActiveMatches: crossKoperasiMatches,
+      });
+      if (!check.ok) {
+        importErrors.push({
+          rowNumber: row.rowNumber,
+          message:
+            check.reason === "nik"
+              ? "NIK sudah terdaftar aktif di KDKMP lain."
+              : "Nomor KK sudah terdaftar aktif di KDKMP lain.",
+        });
+        return false;
+      }
+      return true;
+    });
+
+    if (allowedRows.length === 0) {
+      return {
+        success: false,
+        message:
+          importErrors[0]?.message ??
+          "Semua baris konflik dengan warga aktif di KDKMP lain.",
+        data: null,
+      };
+    }
+
     let willInsert = 0;
     let willUpgradeKtpToKk = 0;
     let willUpdate = 0;
     let willPreserveValidKk = 0;
     const sampleRows: ImportSampleRow[] = [];
 
-    const preparedRows = parsed.validRows.map((row) => {
+    const preparedRows = allowedRows.map((row) => {
       const hasExisting = existingNoKkByNik.has(row.nik);
       const existingNoKk = existingNoKkByNik.get(row.nik) ?? null;
       const resolved = resolveNoKkForSingleUpsert({
@@ -176,15 +247,15 @@ export async function importBeneficiariesExcelAction(
     const summary: ImportBeneficiariesSummary = {
       dryRun,
       totalRows: parsed.totalRows,
-      validCount: parsed.validRows.length,
-      invalidCount: parsed.errors.length,
+      validCount: allowedRows.length,
+      invalidCount: importErrors.length,
       duplicateNikCount: parsed.duplicateNikCount,
       willInsert,
       willUpgradeKtpToKk,
       willUpdate,
       willPreserveValidKk,
       sampleRows,
-      errors: parsed.errors.slice(0, 30),
+      errors: importErrors.slice(0, 30),
     };
 
     if (dryRun) {

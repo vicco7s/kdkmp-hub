@@ -42,6 +42,7 @@ import {
   buildRollingSevenDayBoundsIso,
   buildTempNoKk,
   computeCooldownNextAvailableLabel,
+  evaluateCrossKoperasiActiveConflict,
   evaluateDuplicateKkConflict,
   isValidNoKk,
   normalizeCommodityCode,
@@ -127,6 +128,46 @@ function getPgErrorCode(err: unknown): string | null {
 function revalidateSubsidyPaths(slug: string): void {
   revalidatePath(`/k/${slug}/subsidi`);
   revalidatePath(`/desa/${slug}`);
+}
+
+/**
+ * Looks up active citizen rows in OTHER KDKMPs matching the given NIKs or official 16-digit No. KKs.
+ * Returns only `{ nik, noKk }` so callers never read or leak other tenants' names or village names.
+ */
+async function findCrossKoperasiActiveMatches(input: {
+  koperasiId: string;
+  niks: readonly string[];
+  officialNoKks: readonly string[];
+}): Promise<{ nik: string; noKk: string }[]> {
+  const uniqueNiks = [...new Set(input.niks.filter((n) => /^\d{16}$/.test(n)))];
+  const uniqueValidKks = [
+    ...new Set(input.officialNoKks.filter((kk) => isValidNoKk(kk))),
+  ];
+
+  const matchClauses = [];
+  if (uniqueNiks.length > 0) {
+    matchClauses.push(inArray(beneficiaries.nik, uniqueNiks));
+  }
+  if (uniqueValidKks.length > 0) {
+    matchClauses.push(inArray(beneficiaries.noKk, uniqueValidKks));
+  }
+  if (matchClauses.length === 0) {
+    return [];
+  }
+
+  return db
+    .select({
+      nik: beneficiaries.nik,
+      noKk: beneficiaries.noKk,
+    })
+    .from(beneficiaries)
+    .where(
+      and(
+        ne(beneficiaries.koperasiId, input.koperasiId),
+        eq(beneficiaries.isActive, true),
+        or(...matchClauses),
+      ),
+    );
 }
 
 /**
@@ -939,6 +980,36 @@ export async function upsertBeneficiaryAction(
       }
     }
 
+    if (isValidNoKk(storedNoKk)) {
+      const crossMatches = await findCrossKoperasiActiveMatches({
+        koperasiId,
+        niks: [nik],
+        officialNoKks: [storedNoKk],
+      });
+      const crossCheck = evaluateCrossKoperasiActiveConflict({
+        incomingNik: nik,
+        incomingNoKk: storedNoKk,
+        crossKoperasiActiveMatches: crossMatches,
+      });
+      if (!crossCheck.ok) {
+        return { success: false, message: crossCheck.message, data: null };
+      }
+    } else {
+      const crossMatches = await findCrossKoperasiActiveMatches({
+        koperasiId,
+        niks: [nik],
+        officialNoKks: [],
+      });
+      const crossCheck = evaluateCrossKoperasiActiveConflict({
+        incomingNik: nik,
+        incomingNoKk: storedNoKk,
+        crossKoperasiActiveMatches: crossMatches,
+      });
+      if (!crossCheck.ok) {
+        return { success: false, message: crossCheck.message, data: null };
+      }
+    }
+
     const [saved] = await db
       .insert(beneficiaries)
       .values({
@@ -1070,6 +1141,22 @@ export async function addFamilyBulkAction(
   const niks = [...members.keys()];
 
   try {
+    const crossMatches = await findCrossKoperasiActiveMatches({
+      koperasiId,
+      niks,
+      officialNoKks: [noKk],
+    });
+    if (crossMatches.length > 0) {
+      const hasNikMatch = crossMatches.some((match) => members.has(match.nik));
+      return {
+        success: false,
+        message: hasNikMatch
+          ? "Salah satu NIK anggota sudah terdaftar aktif di KDKMP lain. Jika warga pindah domisili, minta KDKMP asal menonaktifkan data warga terlebih dahulu atau hubungi Superadmin."
+          : "Nomor KK ini sudah terdaftar aktif di KDKMP lain. Jika keluarga pindah domisili, minta KDKMP asal menonaktifkan data terlebih dahulu atau hubungi Superadmin.",
+        data: null,
+      };
+    }
+
     const counts = await db.transaction(async (tx) => {
       const existingRows = await tx
         .select({
@@ -1405,6 +1492,22 @@ export async function updateBeneficiaryAction(
           code: dupCheck.code,
           existingMembers: dupCheck.existingMembers,
         };
+      }
+    }
+
+    if (isActive) {
+      const crossMatches = await findCrossKoperasiActiveMatches({
+        koperasiId,
+        niks: [nik],
+        officialNoKks: isValidNoKk(storedNoKk) ? [storedNoKk] : [],
+      });
+      const crossCheck = evaluateCrossKoperasiActiveConflict({
+        incomingNik: nik,
+        incomingNoKk: storedNoKk,
+        crossKoperasiActiveMatches: crossMatches,
+      });
+      if (!crossCheck.ok) {
+        return { success: false, message: crossCheck.message, data: null };
       }
     }
 

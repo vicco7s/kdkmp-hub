@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import {
+  evaluateCrossKoperasiActiveConflict,
   evaluateDuplicateKkConflict,
   evaluateMapAndKkGate,
 } from "./helpers.ts";
@@ -245,6 +246,60 @@ describe("evaluateDuplicateKkConflict", () => {
         incomingNoKk: "",
         existingMembers: [{ id: "b2", fullName: "SITI" }],
         confirmJoinExistingKk: false,
+      }),
+      { ok: true },
+    );
+  });
+});
+
+describe("evaluateCrossKoperasiActiveConflict", () => {
+  it("blocks active NIK registered in another KDKMP with neutral message", () => {
+    const result = evaluateCrossKoperasiActiveConflict({
+      incomingNik: "6305041234567890",
+      incomingNoKk: "6305049999888877",
+      crossKoperasiActiveMatches: [
+        { nik: "6305041234567890", noKk: "6305041111222233" },
+      ],
+    });
+    assert.equal(result.ok, false);
+    if (!result.ok) {
+      assert.equal(result.reason, "nik");
+      assert.match(result.message, /KDKMP lain/i);
+    }
+  });
+
+  it("blocks active official 16-digit No. KK registered in another KDKMP", () => {
+    const result = evaluateCrossKoperasiActiveConflict({
+      incomingNik: "6305041234567891",
+      incomingNoKk: "6305049999888877",
+      crossKoperasiActiveMatches: [
+        { nik: "6305040000000001", noKk: "6305049999888877" },
+      ],
+    });
+    assert.equal(result.ok, false);
+    if (!result.ok) {
+      assert.equal(result.reason, "no_kk");
+      assert.match(result.message, /Nomor KK/i);
+    }
+  });
+
+  it("ignores placeholder 00000* KK and allows when no active cross-KDKMP match exists", () => {
+    assert.deepEqual(
+      evaluateCrossKoperasiActiveConflict({
+        incomingNik: "6305041234567891",
+        incomingNoKk: "000001234567891",
+        crossKoperasiActiveMatches: [
+          { nik: "6305040000000001", noKk: "000001234567891" },
+        ],
+      }),
+      { ok: true },
+    );
+
+    assert.deepEqual(
+      evaluateCrossKoperasiActiveConflict({
+        incomingNik: "6305041234567891",
+        incomingNoKk: "6305049999888877",
+        crossKoperasiActiveMatches: [],
       }),
       { ok: true },
     );
